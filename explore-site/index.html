@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/datatables.net-dt@3.0.4/css/dataTables.dataTables.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/canvasxpress@69.6.1/src/canvasXpress.css">
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=49">
 </head>
 <body>
 
@@ -23,6 +23,7 @@
     </a>
     <nav class="header-links" aria-label="Site">
       <a id="homeLink" href="index.html">Home</a>
+      <a id="apiLink" href="api.html">API</a>
       <a id="docsLink" href="documentation.html">Documentation</a>
       <button type="button" id="citeButton" class="text-btn">Cite me</button>
       <button type="button" id="aboutButton" class="text-btn">About</button>
@@ -114,7 +115,6 @@
       </div>
       <div class="landing-body">
       <div id="landingPanelPathways" class="landing-panel" role="tabpanel" aria-labelledby="start-pathways">
-        <div id="emptyCatalog" class="catalog-stat" hidden></div>
         <p class="examples">
           <span class="examples-hint">Click a linked example to fill the search box and default parameters.</span>
           Examples:
@@ -249,7 +249,7 @@ MDM2	-1.1"></textarea>
       <div id="landingSeedBar" class="landing-seed-bar" hidden>
         <p class="landing-seed-label">Selected pathways</p>
         <div id="landingSeedChips" class="chip-list"></div>
-        <p class="hint">These pathways are in the query. Use the bar at the bottom to review tissue, database/collection, and cutoffs, then Build network. Click <strong>Query pathways</strong> in that bar to see or edit the list, or Compare another group to color two sets on the same network.</p>
+        <p class="hint">These pathways are in the query. Use the bar above to review tissue, database/collection, and cutoffs, then Build network. Click <strong>Query pathways</strong> in that bar to see or edit the list, or Compare another group to color two sets on the same network.</p>
       </div>
 
     </section>
@@ -263,7 +263,7 @@ MDM2	-1.1"></textarea>
       <div class="tab-list view-tab-list" role="tablist" aria-label="Result views">
         <button type="button" class="tab view-tab" role="tab" id="tab-network" data-tab="network" aria-selected="true">Network graph</button>
         <button type="button" class="tab view-tab" role="tab" id="tab-table" data-tab="table" aria-selected="false">Network data table</button>
-        <button type="button" class="tab view-tab" role="tab" id="tab-heatmap" data-tab="heatmap" aria-selected="false">Network Heatmap</button>
+        <button type="button" class="tab view-tab" role="tab" id="tab-heatmap" data-tab="heatmap" aria-selected="false">Heatmap</button>
       </div>
 
       <section id="live-filters" aria-label="Live filters" hidden>
@@ -305,6 +305,12 @@ MDM2	-1.1"></textarea>
                 <button type="button" class="style-toggle font-toggle" data-font="sans" aria-pressed="true" title="Sans-serif pathway names">Sans</button>
                 <button type="button" class="style-toggle font-toggle" data-font="serif" aria-pressed="false" title="Serif pathway names">Serif</button>
                 <button type="button" class="style-toggle font-toggle" data-font="mono" aria-pressed="false" title="Monospace pathway names">Mono</button>
+              </div>
+              <div id="acrossEdgeFilter" class="network-style across-edge-filter" role="group" aria-label="Across tissues edges" hidden>
+                <span class="field-label">Edges</span>
+                <button type="button" class="style-toggle across-edge-toggle" data-across-edges="all" aria-pressed="true" title="Show every edge in the Across tissues union">All</button>
+                <button type="button" class="style-toggle across-edge-toggle" data-across-edges="flip" aria-pressed="false" title="Show only edges whose correlation sign flips between tissues">Sign flips</button>
+                <button type="button" class="style-toggle across-edge-toggle" data-across-edges="same" aria-pressed="false" title="Show only edges that keep the same sign across tissues">Same sign</button>
               </div>
               <label for="layoutSelect" title="How nodes are arranged. This does not change the correlations. Clustered pulls related pathways together. Spread out is similar but looser. Seed in the center puts query pathways in the middle. Ring places every node on a circle. Grid uses even rows and columns.">Layout
                 <select id="layoutSelect" title="How nodes are arranged. This does not change the correlations.">
@@ -371,7 +377,7 @@ MDM2	-1.1"></textarea>
               <button type="button" id="graphShowAll" hidden>Show all</button>
             </div>
           </div>
-          <p class="graph-node-note">Click a pathway name to select it on the network. Uncheck a row to take that node out of the graph. Linked Pathways opens the partners it connects to in this view, with correlation, p-value, and FDR. Search below to add another catalog pathway.</p>
+          <p class="graph-node-note">Click a pathway name to select it on the network. Uncheck a row to take that node out of the graph. Linked Pathways opens the partners it connects to in this view, with correlation, p-value, and FDR. Overlap vs r plots gene overlap against co-activity for that pathway as seed (full catalog). Search below to add another catalog pathway.</p>
           <div class="graph-add combobox">
             <label class="field-label" for="graphAddInput">Add a pathway to the graph</label>
             <div class="graph-add-row">
@@ -392,6 +398,7 @@ MDM2	-1.1"></textarea>
                   <th scope="col">My genes</th>
                   <th scope="col">AUC</th>
                   <th scope="col">Linked Pathways</th>
+                  <th scope="col">Overlap vs r</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -410,6 +417,35 @@ MDM2	-1.1"></textarea>
         <div id="heatmapWrap" class="heatmap-wrap">
           <canvas id="heatmap" width="1400" height="1100"></canvas>
         </div>
+      </section>
+
+      <section id="across-section" hidden>
+        <div class="section-head">
+          <h2>Across tissues heatmap</h2>
+          <div class="table-tools">
+            <div class="network-style" role="group" aria-label="Pathway names">
+              <span class="field-label">Pathway names</span>
+              <button type="button" class="style-toggle name-toggle" data-names="short" aria-pressed="true" title="Strip database prefixes and wrap names">Short</button>
+              <button type="button" class="style-toggle name-toggle" data-names="full" aria-pressed="false" title="Full catalog names">Full</button>
+            </div>
+            <label class="across-k-field" for="acrossKInput">Top K per tissue
+              <input id="acrossKInput" type="number" min="1" max="15" step="1" value="5" title="Each tissue contributes up to K FDR-significant neighbours of the query">
+            </label>
+            <div class="network-style" role="group" aria-label="Row list">
+              <span class="field-label">Rows</span>
+              <button type="button" class="style-toggle across-row-toggle" data-across-rows="unique" aria-pressed="true" title="Each neighbour once; first tissue that ranks it keeps the row">Unique</button>
+              <button type="button" class="style-toggle across-row-toggle" data-across-rows="repeat" aria-pressed="false" title="List each tissue's top K, even if the same neighbour appears under more than one tissue">Repeat</button>
+            </div>
+            <button type="button" id="saveAcrossPngButton">Save PNG</button>
+            <button type="button" id="exportAcrossCsvButton">Export CSV</button>
+          </div>
+        </div>
+        <p id="acrossHint" class="hint">Each row is a neighbour of the query. Each column is a tissue. Colour is correlation (r) with the query in that tissue; grey is not significant at the current FDR. Combined is the pooled network, not an average of the other columns. Unique lists each neighbour once (first tissue keeps it). Repeat lists each tissue’s top K, so a shared neighbour appears under every tissue that ranked it. The |r| cutoff controls which neighbours each tissue contributes.</p>
+        <p id="acrossStatus" class="hint"></p>
+        <div id="acrossHeatmapWrap" class="heatmap-wrap across-heatmap-wrap">
+          <canvas id="acrossHeatmap" width="1400" height="800"></canvas>
+        </div>
+        <div id="acrossTooltip" class="across-tooltip" hidden></div>
       </section>
 
       <section id="table-section" hidden>
@@ -451,7 +487,7 @@ MDM2	-1.1"></textarea>
     <h2>About</h2>
     <p>The question this tool answers: which pathways correlate with the one you are studying?</p>
     <p>PCxN Explore rebuilds the old "top N neighbors" view as static files. Start from Search/Select Pathways by List/Browsing, Search/Select Pathways by Keyword, Search/Select Pathways by Gene List, or Search/Select Pathways by Gene Scores, then Build network — the page fetches each selected pathway's slice, ranks their combined topN neighbors, and draws the induced graph. Nodes are colored by which group they came from unless a gene-score test is active, in which case fill shows pathway AUC on the GTEx graph; discovered neighbors are blue when no score overlay is applied.</p>
-    <p>Sliders re-filter the current result without another fetch, using absolute correlation (|r|) and FDR. A single-pathway query will lower the correlation cutoff if fewer than Top N FDR-significant partners exist, and show a banner on the network. Click a node to highlight its neighborhood. Use Pathway names Short or Full, Size, and Font on the graph. Search genes in network opens a panel above the graph so you can overlay genes of interest (brown ring) and see the result immediately. Gene scores run a Mann–Whitney U test on the catalog, then paint AUC on nodes and mark GTEx edges solid (concordant) or dashed (discordant with GTEx). The URL keeps the query (including every group and pathway) so you can send someone the same neighborhood.</p>
+    <p>Sliders re-filter the current result without another fetch, using absolute correlation (|r|) and FDR. A single-pathway query will lower the correlation cutoff if fewer than Top N FDR-significant partners exist, and show a banner on the network. Click a node to highlight its neighborhood. Use Pathway names Short or Full, Size, and Font on the graph. Search genes in network opens a panel above the graph so you can overlay genes of interest (brown ring) and see the result immediately. Gene scores run a Mann–Whitney U test on the catalog, then paint AUC on nodes and mark GTEx edges solid (concordant) or dashed (discordant with GTEx). With two or more tissues, the Across tissues tab (beside the tissue tabs) offers a union network with purple dashed edges where the query–neighbour correlation reverses sign across tissues (using the same seed edges as the heatmap), plus a neighbour × tissue heatmap. Graphic options → Edges can show All, Sign flips only, or Same sign only. Rows Unique lists each neighbour once; Rows Repeat lists each tissue’s top K even when names overlap. The URL keeps the query (including every group and pathway) so you can send someone the same neighborhood.</p>
     <button type="submit" value="close">Close</button>
   </form>
 </dialog>
@@ -478,6 +514,21 @@ MDM2	-1.1"></textarea>
   <div id="linksDialogList" class="genes-dialog-list"></div>
   <div class="bulk-lookup-actions">
     <button type="button" id="linksDialogClose">Close</button>
+  </div>
+</dialog>
+
+<dialog id="overlapDialog">
+  <h2 id="overlapDialogTitle">Overlap vs co-activity</h2>
+  <p id="overlapDialogMeta" class="hint"></p>
+  <div class="genes-dialog-toolbar">
+    <button type="button" id="saveOverlapPngButton">Save PNG</button>
+  </div>
+  <div class="overlap-dialog-plot">
+    <canvas id="overlapCanvas" width="900" height="600" aria-label="Gene overlap versus pathway co-activity"></canvas>
+  </div>
+  <p id="overlapDialogHint" class="hint">Each point is another pathway. X is gene overlap with the seed (overlap coefficient). Y is co-activity r in the selected tissue. Red: strong co-activity with little or no shared genes. Blue: high gene overlap with little co-activity.</p>
+  <div class="bulk-lookup-actions">
+    <button type="button" id="overlapDialogClose">Close</button>
   </div>
 </dialog>
 
@@ -552,6 +603,6 @@ MDM2	-1.1"></textarea>
 <script src="https://cdn.jsdelivr.net/npm/datatables.net-dt@3.0.4/js/dataTables.dataTables.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvasxpress@69.6.1/src/canvasXpress.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=56"></script>
 </body>
 </html>

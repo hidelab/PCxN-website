@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>API — PCxN Explore</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="PCxN parquet lookup API (Hugging Face Space)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=47">
+</head>
+<body>
+
+<header>
+  <div class="header-row">
+    <a id="homeBrand" class="brand" href="index.html">
+      <img src="favicon.svg" alt="" width="28" height="28">
+      <span>
+        <h1>PCxN Explore</h1>
+        <p class="subtitle">Pathway Co-Activity Map</p>
+      </span>
+    </a>
+    <nav class="header-links" aria-label="Site">
+      <a id="homeLink" href="index.html">Home</a>
+      <a id="apiLink" href="api.html" aria-current="page">API</a>
+      <a id="docsLink" href="documentation.html">Documentation</a>
+      <button type="button" id="citeButton" class="text-btn">Cite me</button>
+      <button type="button" id="aboutButton" class="text-btn">About</button>
+    </nav>
+  </div>
+</header>
+
+<div class="page">
+  <article class="docs">
+    <h1>Parquet lookup API</h1>
+    <p>Programmatic pathway-neighbour lookup against the hosted <code>pcxn_master.parquet</code> tables. This is separate from the static Explore site, which loads small per-pathway JSON slices in the browser.</p>
+    <p>Hosted Space: <a href="https://huggingface.co/spaces/sgupta15/pcxn" rel="noopener noreferrer" target="_blank">sgupta15/pcxn</a>. Dataset: <a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">sgupta15/pcxn-explore-data</a>.</p>
+
+    <h2>What it does</h2>
+    <p>Given one or more tissues and pathways, return edges that pass absolute correlation (<code>|r|</code>) and FDR cutoffs, ordered by <code>|r|</code>. Multi-tissue and multi-pathway queries are supported in one call.</p>
+    <p>Custom geneset correlation is not part of this API yet.</p>
+
+    <h2>Parameters</h2>
+    <table>
+      <tbody>
+        <tr><th scope="row">tissues</th><td>Tissue ids (list, or comma / newline-separated text). Example: <code>Blood_WholeBlood</code>.</td></tr>
+        <tr><th scope="row">pathways</th><td>Catalog pathway names (list, or comma / newline-separated text). Example: <code>REACTOME_INTERFERON_GAMMA_SIGNALING</code>.</td></tr>
+        <tr><th scope="row">top_n</th><td>Maximum neighbours kept per tissue × pathway after filtering (default <code>10</code> on the Gradio tab).</td></tr>
+        <tr><th scope="row">corr</th><td>Minimum absolute correlation; edges with <code>|r| ≤ corr</code> are dropped (default <code>0.5</code>).</td></tr>
+        <tr><th scope="row">fdr</th><td>FDR cutoff (default <code>0.01</code>). Rows must pass the parquet FDR column used by the Space.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Python (Gradio client)</h2>
+    <p>Install <code>gradio_client</code>, then call the parquet endpoint by name:</p>
+    <pre><code>from gradio_client import Client
+
+client = Client("sgupta15/pcxn")
+result = client.predict(
+    "Blood_WholeBlood",
+    "REACTOME_INTERFERON_GAMMA_SIGNALING",
+    10,      # top_n
+    0.5,     # |r|
+    0.01,    # FDR
+    api_name="/lookup_parquet_multi",
+)
+print(result)</code></pre>
+    <p>You can pass several tissues or pathways as comma- or newline-separated strings, or as Python lists (the Space normalizes both).</p>
+    <pre><code>result = client.predict(
+    "Blood_WholeBlood,Brain_BrainCortex",
+    "REACTOME_INTERFERON_GAMMA_SIGNALING\nBIOCARTA_NFKB_PATHWAY",
+    10,
+    0.5,
+    0.01,
+    api_name="/lookup_parquet_multi",
+)</code></pre>
+
+    <h2>HTTP (REST)</h2>
+    <p>The same Space also exposes a FastAPI route on the Space host. Prefer the Gradio client if you already use Hugging Face Spaces; use REST for plain <code>curl</code> / <code>fetch</code>.</p>
+    <p><strong>POST</strong> <code>https://sgupta15-pcxn.hf.space/api/parquet-batch</code></p>
+    <pre><code>curl -s -X POST "https://sgupta15-pcxn.hf.space/api/parquet-batch" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "tissues": ["Blood_WholeBlood"],
+    "pathways": ["REACTOME_INTERFERON_GAMMA_SIGNALING"],
+    "top_n": 10,
+    "corr": 0.5,
+    "fdr": 0.01
+  }'</code></pre>
+    <p>Response shape:</p>
+    <pre><code>{
+  "source": "parquet",
+  "tissues": ["Blood_WholeBlood"],
+  "pathways": ["REACTOME_INTERFERON_GAMMA_SIGNALING"],
+  "results": [ /* edge records */ ]
+}</code></pre>
+
+    <h2>Notes</h2>
+    <ul>
+      <li>Parquet files are large (~100MB+ per tissue). The first query may be slower while DuckDB reads remote parquet over HTTP; later calls on a warm Space are usually faster.</li>
+      <li>Tissue ids and pathway names must match the Explore catalog (same strings as on the website).</li>
+      <li>The Space may sleep or hit Hugging Face runtime limits; retry if a call fails after idle time.</li>
+      <li>Interactive form: open the Space and use the <strong>Parquet Lookup</strong> tab.</li>
+    </ul>
+  </article>
+</div>
+
+<dialog id="citeDialog">
+  <form method="dialog">
+    <h2>Cite me</h2>
+    <p>A manuscript describing this tool is in preparation. Citation details will be posted here when it is available.</p>
+    <button type="submit" value="close">Close</button>
+  </form>
+</dialog>
+
+<dialog id="aboutDialog">
+  <form method="dialog">
+    <h2>About</h2>
+    <p>The question this tool answers: which pathways correlate with the one you are studying?</p>
+    <p>This API page documents parquet-based neighbour lookup on Hugging Face. The Explore website itself is a static app that fetches JSON pathway slices in the browser.</p>
+    <button type="submit" value="close">Close</button>
+  </form>
+</dialog>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  const homeLink = document.getElementById("homeLink");
+  const homeBrand = document.getElementById("homeBrand");
+  const citeButton = document.getElementById("citeButton");
+  const citeDialog = document.getElementById("citeDialog");
+  const aboutButton = document.getElementById("aboutButton");
+  const aboutDialog = document.getElementById("aboutDialog");
+  const qs = window.location.search;
+  const homeHref = qs ? `index.html${qs}` : "index.html";
+  if (homeLink) homeLink.href = homeHref;
+  if (homeBrand) homeBrand.href = homeHref;
+  if (citeButton && citeDialog) {
+    citeButton.addEventListener("click", () => citeDialog.showModal());
+  }
+  if (aboutButton && aboutDialog) {
+    aboutButton.addEventListener("click", () => aboutDialog.showModal());
+  }
+})();
+</script>
+</body>
+</html>

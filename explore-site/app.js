@@ -88,6 +88,12 @@ const corrSliderValue = el("corrSliderValue");
 const pSliderValue = el("pSliderValue");
 const networkSection = el("network-section");
 const heatmapSection = el("heatmap-section");
+const acrossSection = el("across-section");
+const acrossKInput = el("acrossKInput");
+const acrossStatus = el("acrossStatus");
+const acrossTooltip = el("acrossTooltip");
+const saveAcrossPngButton = el("saveAcrossPngButton");
+const exportAcrossCsvButton = el("exportAcrossCsvButton");
 const tableSection = el("table-section");
 const nodeInfo = el("node-info");
 const thresholdBanner = el("thresholdBanner");
@@ -110,6 +116,12 @@ const linksDialogMeta = el("linksDialogMeta");
 const linksDialogList = el("linksDialogList");
 const copyPathwayLinksButton = el("copyPathwayLinksButton");
 const linksDialogClose = el("linksDialogClose");
+const overlapDialog = el("overlapDialog");
+const overlapDialogTitle = el("overlapDialogTitle");
+const overlapDialogMeta = el("overlapDialogMeta");
+const overlapCanvas = el("overlapCanvas");
+const overlapDialogClose = el("overlapDialogClose");
+const saveOverlapPngButton = el("saveOverlapPngButton");
 const layoutSelect = el("layoutSelect");
 const classicLegendNote = el("classicLegendNote");
 const emLegendNote = el("emLegendNote");
@@ -158,6 +170,7 @@ const interestLegendNote = el("interestLegendNote");
 const scoreLegendNote = el("scoreLegendNote");
 const githubLink = el("githubLink");
 const docsLink = el("docsLink");
+const apiLink = el("apiLink");
 const citeButton = el("citeButton");
 const citeDialog = el("citeDialog");
 const homeLink = el("homeLink");
@@ -174,6 +187,10 @@ if (docsLink) {
     : "documentation.html";
   docsLink.href = docsUrl;
   docsLink.hidden = false;
+}
+if (apiLink) {
+  apiLink.href = "api.html";
+  apiLink.hidden = false;
 }
 
 // ---------- App state ----------
@@ -215,14 +232,31 @@ let graphAddItems = [];
 let graphAddIndex = -1;
 
 const ROUTING_PARAMS = ["data", "dataBase", "base"];
-let activeTab = "network";
-// Total fetches per query = (pathways selected across all groups) + topN,
-// all parallel. Kept conservative for v1 (see design doc §9 "Validation /
-// limits") - both for fetch fan-out and for how dense/unreadable the
-// resulting network gets, since stage 2 is deliberately unfiltered by the
-// cutoffs (matching the legacy app's spec).
 const MAX_TOTAL_FETCHES = 300;
 const CHIP_PREVIEW = 8;
+const ACROSS_K_DEFAULT = 5;
+const ACROSS_K_MIN = 1;
+const ACROSS_K_MAX = 15;
+const ACROSS_ROW_UNIQUE = "unique";
+const ACROSS_ROW_REPEAT = "repeat";
+const ACROSS_EDGE_ALL = "all";
+const ACROSS_EDGE_FLIP = "flip";
+const ACROSS_EDGE_SAME = "same";
+const ACROSS_SCOPE_ID = "across";
+const ACROSS_NS_FILL = "#d9d9d9";
+const ACROSS_POS = [178, 24, 43];
+const ACROSS_NEG = [33, 102, 172];
+const ACROSS_ZERO = [247, 247, 247];
+const SIGN_FLIP_COLOR = "#7c3aed";
+let activeTab = "network";
+let pendingUrlTab = null;
+let pendingAcrossScope = false;
+let acrossK = ACROSS_K_DEFAULT;
+let acrossRowMode = ACROSS_ROW_UNIQUE;
+let acrossEdgeMode = ACROSS_EDGE_ALL;
+let acrossMatrix = null;
+let acrossHitCells = [];
+let acrossHoverBound = false;
 
 // Node colors for group 1, 2, 3, ... (cycles if you add more groups than
 // this has entries). Deliberately avoids the neighbor blue (#2563eb, see
@@ -742,7 +776,7 @@ function updateLandingState() {
   const mainEl = document.querySelector("main");
   mainEl.classList.toggle("landing-only", seedCount === 0 && !showing);
   mainEl.classList.toggle("has-results", showing);
-  mainEl.classList.toggle("query-dock-bottom", seedCount > 0 && !showing);
+  mainEl.classList.remove("query-dock-bottom");
   renderLandingSeedChips();
   if (!showing && startMode === "keywords") renderLandingKeywords();
   if (!showing && startMode === "genes") syncLandingGeneCheckboxes();
@@ -996,6 +1030,15 @@ function writeUrlState() {
   params.set("topN", topNInput.value);
   params.set("corr", corrCutoffInput.value);
   params.set("fdr", pCutoffInput.value);
+  if (lastQuery) {
+    if (isAcrossScope()) params.set("scope", ACROSS_SCOPE_ID);
+    params.set("tab", activeTab === "across" ? "heatmap" : activeTab);
+    params.set("acrossK", String(acrossK));
+    if (acrossRowMode === ACROSS_ROW_REPEAT) params.set("acrossRows", ACROSS_ROW_REPEAT);
+    if (acrossEdgeMode === ACROSS_EDGE_FLIP || acrossEdgeMode === ACROSS_EDGE_SAME) {
+      params.set("acrossEdges", acrossEdgeMode);
+    }
+  }
   const next = `${window.location.pathname}?${params.toString()}`;
   history.replaceState(null, "", next);
 }
@@ -1013,6 +1056,25 @@ function applyUrlFields() {
   if (params.get("corr")) corrCutoffInput.value = params.get("corr");
   if (params.get("fdr")) pCutoffInput.value = params.get("fdr");
   else if (params.get("p")) pCutoffInput.value = params.get("p");
+  const kParam = params.get("acrossK");
+  if (kParam != null && kParam !== "") {
+    acrossK = clampAcrossK(kParam);
+    if (acrossKInput) acrossKInput.value = String(acrossK);
+  }
+  acrossRowMode = normalizeAcrossRowMode(params.get("acrossRows"));
+  syncAcrossRowToggleButtons();
+  acrossEdgeMode = normalizeAcrossEdgeMode(params.get("acrossEdges"));
+  syncAcrossEdgeToggleButtons();
+  const scopeParam = params.get("scope");
+  const tabParam = params.get("tab");
+  if (scopeParam === ACROSS_SCOPE_ID || tabParam === "across") {
+    pendingAcrossScope = true;
+  }
+  if (tabParam === "across") {
+    pendingUrlTab = "heatmap";
+  } else if (tabParam === "network" || tabParam === "table" || tabParam === "heatmap") {
+    pendingUrlTab = tabParam;
+  }
 
   const groupsParam = params.get("groups");
   if (groupsParam) {
@@ -1208,7 +1270,6 @@ async function loadTissue(tissueId) {
   populateCollectionSelect();
   closeAllGroupMenus();
   indexMeta.textContent = "";
-  updateEmptyCatalog();
   setStatus(`${pathwayIndexData.pathways.length} pathways loaded for '${tissueId}'.`);
 }
 
@@ -1234,7 +1295,8 @@ function pathwayMetaLabel(p) {
 
 function sourceDbSummary() {
   const counts = {};
-  for (const p of pathwayIndexData.pathways || []) {
+  const pathways = pathwayIndexData && Array.isArray(pathwayIndexData.pathways) ? pathwayIndexData.pathways : [];
+  for (const p of pathways) {
     const id = p.source_db;
     if (!id) continue;
     counts[id] = (counts[id] || 0) + 1;
@@ -1248,37 +1310,6 @@ function pathwayMatchesCollection(p) {
   return p.source_db === selected;
 }
 
-function tissueCellTypeCount() {
-  const list = tissuesIndexData && tissuesIndexData.tissues ? tissuesIndexData.tissues : [];
-  return list.filter((t) => t.tissue_id !== "combined").length;
-}
-
-function updateEmptyCatalog() {
-  const catalog = el("emptyCatalog");
-  if (!catalog) return;
-  catalog.replaceChildren();
-  const nPathways = pathwayIndexData && pathwayIndexData.pathways ? pathwayIndexData.pathways.length : 0;
-  const nTissues = tissueCellTypeCount();
-  const nCollections = sourceDbSummary().length;
-  if (!nPathways) {
-    catalog.hidden = true;
-    return;
-  }
-  const table = document.createElement("table");
-  table.className = "catalog-table";
-  table.innerHTML = `<thead><tr>
-      <th scope="col">Pathways</th>
-      <th scope="col">Tissue-Cell Types</th>
-      <th scope="col">Databases/Collections</th>
-    </tr></thead>
-    <tbody><tr>
-      <td>${nPathways.toLocaleString()}</td>
-      <td>${nTissues.toLocaleString()}</td>
-      <td>${nCollections.toLocaleString()}</td>
-    </tr></tbody>`;
-  catalog.appendChild(table);
-  catalog.hidden = false;
-}
 
 function populateCollectionSelect() {
   const previous = collectionSelect.value;
@@ -1295,7 +1326,9 @@ function populateCollectionSelect() {
 }
 
 function findPathwayByName(name) {
-  const needle = name.trim().toLowerCase();
+  if (!pathwayIndexData || !Array.isArray(pathwayIndexData.pathways) || !name) return null;
+  const needle = String(name).trim().toLowerCase();
+  if (!needle) return null;
   const aliases = [needle];
   if (needle.startsWith("pathway.")) aliases.push(needle.slice("pathway.".length));
   else aliases.push(`pathway.${needle}`);
@@ -3193,7 +3226,11 @@ async function runExploreQuery(querySet, topN, corrCutOff, fdrCutOff, tissueId) 
     }
   }
 
-  return { edges: Array.from(edgeMap.values()), neighborNames, failedQueryNames, failedNames, threshold };
+  const seedSlices = {};
+  for (const [name, edges] of memberEdgesByName) {
+    seedSlices[name] = edges;
+  }
+  return { edges: Array.from(edgeMap.values()), neighborNames, failedQueryNames, failedNames, threshold, seedSlices };
 }
 
 function buildGroupByNameMap() {
@@ -3263,6 +3300,9 @@ function renderLegend() {
     extra = `<div class="legend-auc"><span>0.25</span><span class="legend-auc-bar" aria-hidden="true"></span><span>0.75</span></div>
       <div class="legend-edge-key"><span><i class="legend-edge-sample" aria-hidden="true"></i> concordant with GTEx</span><span><i class="legend-edge-sample is-dashed" aria-hidden="true"></i> discordant with GTEx</span></div>`;
   }
+  if (isAcrossScope()) {
+    extra += `<div class="legend-edge-key"><span><i class="legend-edge-sample" aria-hidden="true"></i> same sign across tissues</span><span><i class="legend-edge-sample is-sign-flip" aria-hidden="true"></i> sign flips between tissues</span></div>`;
+  }
   legendEl.innerHTML = `<ul class="legend-list">${items.join("")}</ul>${extra}`;
 }
 
@@ -3286,6 +3326,87 @@ function renderTissueTabs(tissueIds) {
     btn.addEventListener("click", () => setActiveTissue(id));
     tissueTabList.appendChild(btn);
   }
+  if (tissueIds.length >= 2) {
+    const acrossBtn = document.createElement("button");
+    acrossBtn.type = "button";
+    acrossBtn.className = "tab tissue-tab tissue-tab-across";
+    acrossBtn.setAttribute("role", "tab");
+    acrossBtn.dataset.tissue = ACROSS_SCOPE_ID;
+    acrossBtn.textContent = "Across tissues";
+    acrossBtn.title = acrossViewAvailable()
+      ? "Compare selected tissues on one network and heatmap"
+      : "Needs two or more tissues with loaded results";
+    acrossBtn.setAttribute("aria-disabled", acrossViewAvailable() ? "false" : "true");
+    acrossBtn.addEventListener("click", () => {
+      if (!acrossViewAvailable()) {
+        showError("Across tissues needs two or more tissues with loaded results.");
+        return;
+      }
+      setActiveTissue(ACROSS_SCOPE_ID);
+    });
+    tissueTabList.appendChild(acrossBtn);
+  }
+  syncTissueTabSelection();
+  updateViewTabsForScope();
+}
+
+function isAcrossScope() {
+  return activeTissueId === ACROSS_SCOPE_ID;
+}
+
+function syncTissueTabSelection() {
+  if (!tissueTabList) return;
+  tissueTabList.querySelectorAll(".tissue-tab").forEach((btn) => {
+    btn.setAttribute("aria-selected", btn.dataset.tissue === activeTissueId ? "true" : "false");
+  });
+}
+
+function updateViewTabsForScope() {
+  const tableTab = el("tab-table");
+  const heatmapTab = el("tab-heatmap");
+  const across = isAcrossScope();
+  if (tableTab) {
+    tableTab.hidden = across;
+    if (across && activeTab === "table") activeTab = "network";
+  }
+  if (heatmapTab) {
+    heatmapTab.textContent = across ? "Heatmap" : "Network Heatmap";
+    heatmapTab.title = across
+      ? "Neighbour × tissue correlation heatmap"
+      : "Pathway × pathway heatmap for this tissue";
+  }
+  const edgeFilter = el("acrossEdgeFilter");
+  if (edgeFilter) edgeFilter.hidden = !across;
+  syncAcrossEdgeToggleButtons();
+  document.querySelectorAll(".view-tab").forEach((btn) => {
+    if (btn.hidden) btn.setAttribute("aria-selected", "false");
+    else btn.setAttribute("aria-selected", btn.dataset.tab === activeTab ? "true" : "false");
+  });
+}
+
+function normalizeAcrossEdgeMode(value) {
+  const v = String(value || "").toLowerCase();
+  if (v === ACROSS_EDGE_FLIP || v === "flips" || v === "signflip" || v === "sign-flip") return ACROSS_EDGE_FLIP;
+  if (v === ACROSS_EDGE_SAME || v === "same-sign" || v === "samesign") return ACROSS_EDGE_SAME;
+  return ACROSS_EDGE_ALL;
+}
+
+function syncAcrossEdgeToggleButtons() {
+  document.querySelectorAll(".across-edge-toggle").forEach((btn) => {
+    btn.setAttribute("aria-pressed", btn.dataset.acrossEdges === acrossEdgeMode ? "true" : "false");
+  });
+}
+
+function setAcrossEdgeMode(mode, rerender = true) {
+  acrossEdgeMode = normalizeAcrossEdgeMode(mode);
+  syncAcrossEdgeToggleButtons();
+  writeUrlState();
+  if (rerender && isAcrossScope() && cachedEdges) {
+    if (activeTab === "network") renderAll();
+    const total = cachedEdges.length;
+    const flipN = cachedEdges.filter((e) => e.signFlip).length;
+    setStatus(acrossNetworkStatusText(total, flipN, currentlyVisibleEdges().length));
+  }
 }
 
 function summarizeTissueWarnings(tissueId, result) {
@@ -3302,6 +3423,159 @@ function summarizeTissueWarnings(tissueId, result) {
   }
   if (!bits.length) return "";
   return tissueId ? `${tissueId}: ${bits.join(" ")}` : bits.join(" ");
+}
+
+function tissueCorrOk(tissueId, abs) {
+  const cache = tissueResults[tissueId];
+  const corrCutOff = parseFloat(corrSlider.value) || 0;
+  const inclusive = Boolean(cache && cache.corrInclusive && !corrManuallyAdjusted);
+  return inclusive ? abs + 1e-12 >= corrCutOff : abs > corrCutOff;
+}
+
+function edgePairKey(a, b) {
+  return [a, b].sort().join("|");
+}
+
+function upsertAcrossPair(byPair, tissueId, pathwayA, pathwayB, rec) {
+  if (!pathwayA || !pathwayB || pathwayA === pathwayB || !rec) return;
+  const key = edgePairKey(pathwayA, pathwayB);
+  let entry = byPair.get(key);
+  if (!entry) {
+    entry = {
+      pathway_a: pathwayA < pathwayB ? pathwayA : pathwayB,
+      pathway_b: pathwayA < pathwayB ? pathwayB : pathwayA,
+      byTissue: {},
+    };
+    byPair.set(key, entry);
+  }
+  entry.byTissue[tissueId] = {
+    correlation: rec.correlation,
+    [pColumn]: rec[pColumn],
+    [fdrColumn]: rec[fdrColumn],
+  };
+}
+
+function buildAcrossOverlayEdges() {
+  const ids = lastQuery && Array.isArray(lastQuery.tissueIds) ? lastQuery.tissueIds : [];
+  const fdrCutOff = parseFloat(pSlider.value) || 1;
+  const queryNames = queryMemberNames();
+  const nodeSet = new Set(queryNames);
+  for (const tissueId of ids) {
+    const cache = tissueResults[tissueId];
+    if (!cache || cache.status !== "ok") continue;
+    for (const name of cache.neighborNames || []) nodeSet.add(name);
+  }
+
+  const byPair = new Map();
+
+  // Neighbour–neighbour (and other induced) edges from each tissue's Top-N graph.
+  for (const tissueId of ids) {
+    const cache = tissueResults[tissueId];
+    if (!cache || cache.status !== "ok" || !Array.isArray(cache.edges)) continue;
+    for (const e of cache.edges) {
+      if (!passesFdrCutoff(e, fdrCutOff)) continue;
+      upsertAcrossPair(byPair, tissueId, e.pathway_a, e.pathway_b, e);
+    }
+  }
+
+  // Enrich query→neighbour signs from the same seedSlices the Across heatmap uses.
+  // Only attach to pathways already in the Top-N union so the graph stays a
+  // neighbourhood view, while FDR-significant opposite signs (e.g. NFKB) still
+  // mark purple flips when the weak-|r| tissue never ranked that neighbour.
+  for (const tissueId of ids) {
+    const cache = tissueResults[tissueId];
+    if (!cache || cache.status !== "ok" || !cache.seedSlices) continue;
+    for (const [seedName, edges] of Object.entries(cache.seedSlices)) {
+      if (!queryNames.has(seedName) || !Array.isArray(edges)) continue;
+      for (const e of edges) {
+        if (!e || !passesFdrCutoff(e, fdrCutOff)) continue;
+        const partner = e.pathway_b;
+        if (!partner || partner === seedName || !nodeSet.has(partner)) continue;
+        const key = edgePairKey(seedName, partner);
+        if (!byPair.has(key) && !tissueCorrOk(tissueId, Math.abs(e.correlation))) {
+          // New edge only when this tissue itself would show |r| (heatmap-style).
+          continue;
+        }
+        upsertAcrossPair(byPair, tissueId, seedName, partner, e);
+      }
+    }
+  }
+
+  const edges = [];
+  for (const rec of byPair.values()) {
+    const tissueIds = Object.keys(rec.byTissue);
+    let best = null;
+    let hasPos = false;
+    let hasNeg = false;
+    let passesCorrSomewhere = false;
+    for (const tissueId of tissueIds) {
+      const hit = rec.byTissue[tissueId];
+      const abs = Math.abs(hit.correlation);
+      if (hit.correlation > 0) hasPos = true;
+      if (hit.correlation < 0) hasNeg = true;
+      if (tissueCorrOk(tissueId, abs)) passesCorrSomewhere = true;
+      if (!best || abs > Math.abs(best.correlation)) best = hit;
+    }
+    const signFlip = hasPos && hasNeg;
+    // Keep edges that pass |r| in at least one tissue, or FDR-significant sign flips.
+    if (!passesCorrSomewhere && !signFlip) continue;
+    edges.push({
+      pathway_a: rec.pathway_a,
+      pathway_b: rec.pathway_b,
+      correlation: best ? best.correlation : 0,
+      [pColumn]: best ? best[pColumn] : null,
+      [fdrColumn]: best ? best[fdrColumn] : null,
+      signFlip,
+      tissueCount: tissueIds.length,
+      byTissue: rec.byTissue,
+    });
+  }
+  edges.sort((a, b) => Number(b.signFlip) - Number(a.signFlip) || Math.abs(b.correlation) - Math.abs(a.correlation));
+  return edges;
+}
+
+function applyAcrossScope() {
+  const edges = buildAcrossOverlayEdges();
+  cachedEdges = edges;
+  cachedMaxAbsCorr = edges.reduce((m, e) => Math.max(m, Math.abs(e.correlation)), 0);
+  if (lastQuery) {
+    corrSlider.max = Math.max(1, cachedMaxAbsCorr, lastQuery.corrCutOff);
+    pSlider.max = Math.max(0.05, lastQuery.fdrCutOff);
+  }
+  hideThresholdBanner();
+  const flipN = edges.filter((e) => e.signFlip).length;
+  const neighborSet = new Set();
+  const queryNames = queryMemberNames();
+  for (const e of edges) {
+    if (!queryNames.has(e.pathway_a)) neighborSet.add(e.pathway_a);
+    if (!queryNames.has(e.pathway_b)) neighborSet.add(e.pathway_b);
+  }
+  renderResultMeta(
+    lastQuery ? lastQuery.selectedCount : flattenQuerySet().length,
+    lastQuery ? lastQuery.groupCount : groups.length,
+    neighborSet.size,
+    edges.length
+  );
+  setStatus(acrossNetworkStatusText(edges.length, flipN, currentlyVisibleEdges().length));
+  if (resultMeta) {
+    resultMeta.hidden = false;
+    copyLinkButton.hidden = false;
+  }
+  renderLegend();
+  renderAll();
+}
+
+function acrossEdgeModeStatusSuffix() {
+  if (acrossEdgeMode === ACROSS_EDGE_FLIP) return " Graphic filter: sign flips only.";
+  if (acrossEdgeMode === ACROSS_EDGE_SAME) return " Graphic filter: same sign only.";
+  return "";
+}
+
+function acrossNetworkStatusText(totalEdges, flipN, visibleN) {
+  const base = `Across tissues: ${totalEdges} edge(s) in the union of selected tissues; ${flipN} reverse sign between tissues.`;
+  const suffix = acrossEdgeModeStatusSuffix();
+  if (!suffix || visibleN === totalEdges) return base + suffix;
+  return `${base}${suffix} Showing ${visibleN}.`;
 }
 
 function applyTissueCache(tissueId) {
@@ -3341,12 +3615,18 @@ function applyTissueCache(tissueId) {
 }
 
 function setActiveTissue(tissueId, rerender = true) {
+  if (tissueId === ACROSS_SCOPE_ID && !acrossViewAvailable()) {
+    showError("Across tissues needs two or more tissues with loaded results.");
+    return;
+  }
   if (tissueId !== activeTissueId) corrManuallyAdjusted = false;
   activeTissueId = tissueId;
-  tissueTabList.querySelectorAll(".tissue-tab").forEach((btn) => {
-    btn.setAttribute("aria-selected", btn.dataset.tissue === tissueId ? "true" : "false");
-  });
-  if (rerender) applyTissueCache(tissueId);
+  syncTissueTabSelection();
+  updateViewTabsForScope();
+  if (!rerender) return;
+  if (tissueId === ACROSS_SCOPE_ID) applyAcrossScope();
+  else applyTissueCache(tissueId);
+  writeUrlState();
 }
 
 // ---------- GO / Reset handlers ----------
@@ -3398,6 +3678,7 @@ async function onGo() {
             edges: result.edges,
             neighborNames: result.neighborNames,
             extraNames: [],
+            seedSlices: result.seedSlices || {},
             failedQueryNames: result.failedQueryNames,
             failedNames: result.failedNames,
             maxAbsCorr: result.edges.reduce((m, e) => Math.max(m, Math.abs(e.correlation)), 0),
@@ -3415,6 +3696,7 @@ async function onGo() {
             edges: [],
             neighborNames: [],
             extraNames: [],
+            seedSlices: {},
             failedQueryNames: [],
             failedNames: [],
             maxAbsCorr: 0,
@@ -3476,10 +3758,27 @@ async function onGo() {
     liveFilters.hidden = false;
     showResults(true);
     renderTissueTabs(tissueIds);
-    setActiveTab("network", false);
-    setActiveTissue(firstOk, false);
-    writeUrlState();
-    applyTissueCache(firstOk);
+    let nextTab = "network";
+    if (pendingUrlTab) {
+      nextTab = pendingUrlTab;
+      pendingUrlTab = null;
+    }
+    if (nextTab === "across") nextTab = "heatmap";
+    if (nextTab === "table" && pendingAcrossScope) nextTab = "network";
+    const wantAcross = pendingAcrossScope && tissueIds.length >= 2 && acrossViewAvailable();
+    pendingAcrossScope = false;
+    activeTab = nextTab === "table" || nextTab === "heatmap" || nextTab === "network" ? nextTab : "network";
+    if (wantAcross) {
+      activeTissueId = ACROSS_SCOPE_ID;
+      syncTissueTabSelection();
+      updateViewTabsForScope();
+      writeUrlState();
+      applyAcrossScope();
+    } else {
+      setActiveTissue(firstOk, false);
+      writeUrlState();
+      applyTissueCache(firstOk);
+    }
   } catch (err) {
     showError(`Query failed: ${err.message}`);
     setStatus("");
@@ -3554,7 +3853,12 @@ async function onReset() {
   showResults(false);
   networkSection.hidden = true;
   heatmapSection.hidden = true;
+  if (acrossSection) acrossSection.hidden = true;
   tableSection.hidden = true;
+  acrossMatrix = null;
+  acrossHitCells = [];
+  if (acrossTooltip) acrossTooltip.hidden = true;
+  updateAcrossTabEnabled();
   writeUrlState();
   if (cy) {
     cy.destroy();
@@ -3591,6 +3895,10 @@ function fillExampleGroup(group, pathwayNames, groupName) {
 }
 
 function loadExample(spec, collection, groupName) {
+  if (!pathwayIndexData) {
+    showError("Pathway catalog is still loading. Wait a moment, then click the example again.");
+    return;
+  }
   if (Array.isArray(spec) || typeof spec === "string") {
     spec = {
       groups: [{ name: groupName || "", pathways: Array.isArray(spec) ? spec : [spec] }],
@@ -3615,6 +3923,11 @@ function loadExample(spec, collection, groupName) {
     const group = makeGroup();
     addGroupRow(group);
     fillExampleGroup(group, gp.pathways, gp.name);
+  }
+  if (flattenQuerySet().length === 0) {
+    showError("Could not add those example pathways. Wait until the catalog finishes loading, then try again.");
+    updateLandingState();
+    return;
   }
   const single =
     payloads.length === 1 && (payloads[0].pathways || []).length === 1
@@ -3656,12 +3969,17 @@ function onSliderChange() {
   corrCutoffInput.value = corrSlider.value;
   updateSliderLabels();
   writeUrlState();
-  if (cachedEdges) renderAll();
+  if (isAcrossScope()) {
+    applyAcrossScope();
+    return;
+  }
+  if (cachedEdges || acrossViewAvailable()) renderAll();
 }
 
 // ---------- Rendering ----------
 function sliderPassingEdges() {
   if (!cachedEdges) return [];
+  if (isAcrossScope()) return cachedEdges;
   const corrCutOff = parseFloat(corrSlider.value);
   const fdrCutOff = parseFloat(pSlider.value);
   const cache = activeTissueCache();
@@ -3673,14 +3991,25 @@ function sliderPassingEdges() {
   });
 }
 
+function acrossEdgeModeAllows(edge) {
+  if (!isAcrossScope() || acrossEdgeMode === ACROSS_EDGE_ALL) return true;
+  if (acrossEdgeMode === ACROSS_EDGE_FLIP) return Boolean(edge.signFlip);
+  if (acrossEdgeMode === ACROSS_EDGE_SAME) return !edge.signFlip;
+  return true;
+}
+
 function currentlyVisibleEdges() {
   return sliderPassingEdges().filter(
-    (e) => !hiddenGraphNames.has(e.pathway_a) && !hiddenGraphNames.has(e.pathway_b)
+    (e) =>
+      !hiddenGraphNames.has(e.pathway_a) &&
+      !hiddenGraphNames.has(e.pathway_b) &&
+      acrossEdgeModeAllows(e)
   );
 }
 
 function activeTissueCache() {
-  return activeTissueId ? tissueResults[activeTissueId] : null;
+  if (!activeTissueId || activeTissueId === ACROSS_SCOPE_ID) return null;
+  return tissueResults[activeTissueId] || null;
 }
 
 function graphRosterEntries() {
@@ -3710,7 +4039,18 @@ function graphRosterEntries() {
       for (const name of g.pathways) add(name, g.name);
     }
   }
-  if (cache) {
+  if (isAcrossScope() && lastQuery) {
+    for (const tissueId of lastQuery.tissueIds || []) {
+      const tcache = tissueResults[tissueId];
+      if (!tcache || tcache.status !== "ok") continue;
+      for (const name of tcache.neighborNames || []) add(name, "Neighbor");
+      for (const name of tcache.extraNames || []) add(name, "Added");
+      for (const e of tcache.edges || []) {
+        add(e.pathway_a, "Neighbor");
+        add(e.pathway_b, "Neighbor");
+      }
+    }
+  } else if (cache) {
     for (const name of cache.neighborNames || []) add(name, "Neighbor");
     for (const name of cache.extraNames || []) add(name, "Added");
     for (const e of cache.edges || []) {
@@ -3784,6 +4124,376 @@ function openPathwayLinks(pathwayName) {
     linksDialogList.innerHTML = `<table><thead><tr><th>Pathway</th><th>Role</th><th>Correlation</th><th>p-value</th><th>FDR</th></tr></thead><tbody>${body}</tbody></table>`;
   }
   linksDialog.showModal();
+}
+
+// ---------- Overlap vs co-activity scatter (per pathway as seed) ----------
+let overlapDialogPathway = "";
+let overlapSliceCache = new Map(); // `${tissueId}|${pathwayName}` -> edges[]
+let pathwayGeneSetsCache = null;
+let lastOverlapPlot = null;
+
+function overlapPlotTissueId() {
+  if (activeTissueId && activeTissueId !== ACROSS_SCOPE_ID) return activeTissueId;
+  const ids = (lastQuery && lastQuery.tissueIds) || [];
+  return ids.find((id) => id !== "combined") || ids[0] || null;
+}
+
+function pathwayGeneKeySet(pathwayName) {
+  const set = new Set();
+  for (const g of pathwayGeneRecords(pathwayName)) {
+    const entrez = geneRecordEntrez(g);
+    if (entrez) set.add(String(entrez));
+    else {
+      const symbol = geneRecordSymbol(g);
+      if (symbol) set.add(symbol.toUpperCase());
+    }
+  }
+  return set;
+}
+
+function ensurePathwayGeneSets() {
+  if (pathwayGeneSetsCache) return pathwayGeneSetsCache;
+  pathwayGeneSetsCache = new Map();
+  const map = (geneMembership && geneMembership.pathways) || {};
+  for (const name of Object.keys(map)) {
+    pathwayGeneSetsCache.set(name, pathwayGeneKeySet(name));
+  }
+  return pathwayGeneSetsCache;
+}
+
+function overlapCoefficient(a, b) {
+  if (!a || !b || !a.size || !b.size) return 0;
+  let inter = 0;
+  const smaller = a.size <= b.size ? a : b;
+  const larger = a.size <= b.size ? b : a;
+  for (const x of smaller) {
+    if (larger.has(x)) inter += 1;
+  }
+  return inter / Math.min(a.size, b.size);
+}
+
+async function loadPathwayPartnerEdges(pathwayName, tissueId) {
+  const cache = tissueResults[tissueId];
+  if (cache && cache.seedSlices && Array.isArray(cache.seedSlices[pathwayName])) {
+    return cache.seedSlices[pathwayName];
+  }
+  const key = `${tissueId}|${pathwayName}`;
+  if (overlapSliceCache.has(key)) return overlapSliceCache.get(key);
+  const entry = pathwayByName.get(pathwayName);
+  if (!entry) throw new Error("Pathway not found in the catalog index.");
+  const data = await fetchPathwaySlice(tissueId, entry.pathway_id);
+  const edges = Array.isArray(data.edges) ? data.edges : [];
+  overlapSliceCache.set(key, edges);
+  return edges;
+}
+
+function buildOverlapScatterPoints(seedName, edges) {
+  const geneSets = ensurePathwayGeneSets();
+  const seedSet = geneSets.get(seedName) || pathwayGeneKeySet(seedName);
+  const points = [];
+  for (const e of edges || []) {
+    const partner = e.pathway_b;
+    if (!partner || partner === seedName) continue;
+    const otherSet = geneSets.get(partner) || pathwayGeneKeySet(partner);
+    const overlap = overlapCoefficient(seedSet, otherSet);
+    const r = Number(e.correlation);
+    if (!Number.isFinite(r)) continue;
+    points.push({
+      name: partner,
+      label: acrossShortName(partner),
+      overlap,
+      r,
+      seedSize: seedSet.size,
+      otherSize: otherSet.size,
+    });
+  }
+  return { points, seedSize: seedSet.size };
+}
+
+function pickOverlapHighlights(points) {
+  const noOverlapStrong = points
+    .filter((p) => p.overlap <= 0.02 && p.r >= 0.35)
+    .sort((a, b) => b.r - a.r)
+    .slice(0, 4)
+    .map((p) => ({ ...p, kind: "coactivity" }));
+  const heavyOverlapFlat = points
+    .filter((p) => p.overlap >= 0.45 && Math.abs(p.r) <= 0.08)
+    .sort((a, b) => b.overlap - a.overlap || Math.abs(a.r) - Math.abs(b.r))
+    .slice(0, 3)
+    .map((p) => ({ ...p, kind: "overlap" }));
+  const used = new Set(noOverlapStrong.map((p) => p.name));
+  for (const p of heavyOverlapFlat) {
+    if (!used.has(p.name)) {
+      noOverlapStrong.push(p);
+      used.add(p.name);
+    }
+  }
+  return noOverlapStrong;
+}
+
+function fitOverlapLabel(ctx, text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const ellipsis = "…";
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidate = `${text.slice(0, mid).trim()}${ellipsis}`;
+    if (ctx.measureText(candidate).width <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? `${text.slice(0, lo).trim()}${ellipsis}` : ellipsis;
+}
+
+function renderOverlapScatter(canvas, seedName, tissueId, points, highlights) {
+  const cssW = 900;
+  const cssH = 600;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  canvas.style.width = `${cssW}px`;
+  canvas.style.height = `${cssH}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Compact plot frame; wide side gutters keep callout names on-canvas.
+  const pad = { left: 210, right: 210, top: 70, bottom: 70 };
+  const plotW = cssW - pad.left - pad.right;
+  const plotH = cssH - pad.top - pad.bottom;
+  let minR = 0;
+  let maxR = 0;
+  for (const p of points) {
+    minR = Math.min(minR, p.r);
+    maxR = Math.max(maxR, p.r);
+  }
+  const yPad = Math.max(0.05, (maxR - minR) * 0.08);
+  minR -= yPad;
+  maxR += yPad;
+  const xMax = 1;
+
+  function xOf(overlap) {
+    return pad.left + (Math.max(0, Math.min(1, overlap)) / xMax) * plotW;
+  }
+  function yOf(r) {
+    return pad.top + ((maxR - r) / (maxR - minR || 1)) * plotH;
+  }
+
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const shortSeed = acrossShortName(seedName);
+  ctx.fillStyle = "#111";
+  ctx.font = "bold 14px Arial, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Shared genes do not predict co-activity: ${shortSeed}`, 16, 22);
+  ctx.font = "12px Arial, sans-serif";
+  ctx.fillStyle = "#444";
+  ctx.fillText("Partners with strong co-activity often share none of its genes", 16, 40);
+
+  ctx.strokeStyle = "#bbb";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pad.left + 0.5, pad.top + 0.5, plotW - 1, plotH - 1);
+
+  const zeroY = yOf(0);
+  if (zeroY >= pad.top && zeroY <= pad.top + plotH) {
+    ctx.strokeStyle = "#888";
+    ctx.beginPath();
+    ctx.moveTo(pad.left, zeroY);
+    ctx.lineTo(pad.left + plotW, zeroY);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "#444";
+  ctx.font = "11px Arial, sans-serif";
+  ctx.textAlign = "center";
+  for (let i = 0; i <= 5; i += 1) {
+    const v = i / 5;
+    const x = xOf(v);
+    ctx.strokeStyle = "#ddd";
+    ctx.beginPath();
+    ctx.moveTo(x, pad.top);
+    ctx.lineTo(x, pad.top + plotH);
+    ctx.stroke();
+    ctx.fillStyle = "#444";
+    ctx.fillText(v.toFixed(1), x, pad.top + plotH + 18);
+  }
+  ctx.textAlign = "right";
+  const yTicks = 5;
+  for (let i = 0; i <= yTicks; i += 1) {
+    const r = minR + ((maxR - minR) * i) / yTicks;
+    const y = yOf(r);
+    ctx.strokeStyle = "#ddd";
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(pad.left + plotW, y);
+    ctx.stroke();
+    ctx.fillStyle = "#444";
+    ctx.fillText(r.toFixed(2), pad.left - 8, y + 3);
+  }
+
+  ctx.save();
+  ctx.translate(28, pad.top + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#222";
+  ctx.font = "12px Arial, sans-serif";
+  ctx.fillText(`pathway co-activity r with ${shortSeed}`, 0, 0);
+  ctx.restore();
+  ctx.textAlign = "center";
+  ctx.fillText("gene overlap with the seed (overlap coefficient)", pad.left + plotW / 2, cssH - 14);
+
+  for (const p of points) {
+    const x = xOf(p.overlap);
+    const y = yOf(p.r);
+    ctx.fillStyle = "rgba(160,160,160,0.35)";
+    ctx.beginPath();
+    ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const hi = highlights || [];
+  for (const p of hi) {
+    const x = xOf(p.overlap);
+    const y = yOf(p.r);
+    if (p.kind === "coactivity") {
+      ctx.strokeStyle = "#c0392b";
+      ctx.fillStyle = "rgba(192,57,43,0.15)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = "#2471a3";
+      ctx.fillStyle = "rgba(36,113,163,0.15)";
+      ctx.lineWidth = 1.5;
+      const s = 5;
+      ctx.fillRect(x - s, y - s, s * 2, s * 2);
+      ctx.strokeRect(x - s, y - s, s * 2, s * 2);
+    }
+  }
+
+  ctx.font = "11px Arial, sans-serif";
+  const leftMax = pad.left - 18;
+  const rightMax = cssW - pad.left - plotW - 18;
+  const usedYs = { left: [], right: [] };
+  function placeY(side, preferred) {
+    const band = usedYs[side];
+    let y = Math.max(pad.top + 10, Math.min(pad.top + plotH - 10, preferred));
+    let guard = 0;
+    while (guard < 20 && band.some((yy) => Math.abs(yy - y) < 14)) {
+      y += preferred <= pad.top + plotH / 2 ? 14 : -14;
+      y = Math.max(pad.top + 10, Math.min(pad.top + plotH - 10, y));
+      guard += 1;
+    }
+    band.push(y);
+    return y;
+  }
+
+  hi.forEach((p) => {
+    const x = xOf(p.overlap);
+    const y = yOf(p.r);
+    const toRight = p.kind === "overlap" || p.overlap > 0.35;
+    const maxW = toRight ? rightMax : leftMax;
+    const label = fitOverlapLabel(
+      ctx,
+      `${p.label} (${p.r >= 0 ? "+" : ""}${p.r.toFixed(2)})`,
+      maxW
+    );
+    const ly = placeY(toRight ? "right" : "left", y);
+    const lx = toRight ? pad.left + plotW + 12 : pad.left - 12;
+    const elbowX = toRight ? pad.left + plotW + 4 : pad.left - 4;
+    ctx.strokeStyle = "#666";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(elbowX, ly);
+    ctx.lineTo(lx, ly);
+    ctx.stroke();
+    ctx.fillStyle = p.kind === "coactivity" ? "#922b21" : "#1a5276";
+    ctx.textAlign = toRight ? "left" : "right";
+    ctx.fillText(label, lx, ly + 3);
+  });
+
+  const legendX = pad.left + 10;
+  const legendY = pad.top + plotH - 54;
+  ctx.fillStyle = "rgba(255,255,255,0.94)";
+  ctx.fillRect(legendX - 6, legendY - 6, 208, 50);
+  ctx.strokeStyle = "#ccc";
+  ctx.strokeRect(legendX - 6, legendY - 6, 208, 50);
+  ctx.strokeStyle = "#c0392b";
+  ctx.beginPath();
+  ctx.arc(legendX + 8, legendY + 10, 5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#333";
+  ctx.textAlign = "left";
+  ctx.font = "10px Arial, sans-serif";
+  ctx.fillText("strong co-activity, no shared genes", legendX + 18, legendY + 13);
+  ctx.strokeStyle = "#2471a3";
+  ctx.strokeRect(legendX + 3, legendY + 26, 10, 10);
+  ctx.fillText("heavy gene overlap, no co-activity", legendX + 18, legendY + 35);
+}
+
+async function openOverlapScatter(pathwayName) {
+  if (!overlapDialog || !overlapCanvas) return;
+  overlapDialogPathway = pathwayName;
+  const tissueId = overlapPlotTissueId();
+  overlapDialogTitle.textContent = pathwayName;
+  overlapDialogMeta.textContent = "Loading gene membership and pathway slice…";
+  const ctx = overlapCanvas.getContext("2d");
+  if (ctx) {
+    overlapCanvas.width = 900;
+    overlapCanvas.height = 600;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 900, 600);
+  }
+  overlapDialog.showModal();
+  if (!tissueId) {
+    overlapDialogMeta.textContent = "No tissue available for this plot.";
+    return;
+  }
+  try {
+    await ensureGeneMembership();
+    pathwayGeneSetsCache = null;
+    const edges = await loadPathwayPartnerEdges(pathwayName, tissueId);
+    const { points, seedSize } = buildOverlapScatterPoints(pathwayName, edges);
+    if (!points.length) {
+      overlapDialogMeta.textContent = `No partner edges for ${pathwayName} in ${tissueId}.`;
+      lastOverlapPlot = null;
+      return;
+    }
+    const highlights = pickOverlapHighlights(points);
+    renderOverlapScatter(overlapCanvas, pathwayName, tissueId, points, highlights);
+    lastOverlapPlot = { pathwayName, tissueId, points, highlights };
+    const zeroOverlap = points.filter((p) => p.overlap <= 0.02).length;
+    overlapDialogMeta.textContent = `${tissueId} · seed ${seedSize} genes · ${points.length.toLocaleString()} partners · ${zeroOverlap.toLocaleString()} with overlap ≤ 0.02`;
+  } catch (err) {
+    lastOverlapPlot = null;
+    overlapDialogMeta.textContent = `Could not build the plot. ${err.message}`;
+  }
+}
+
+function saveOverlapPng() {
+  if (!overlapCanvas || !overlapCanvas.width) {
+    showError("No overlap plot to save.");
+    return;
+  }
+  const seed = overlapDialogPathway || "pathway";
+  const safe = String(seed).replace(/[^\w.-]+/g, "_").slice(0, 60);
+  const filename = `pcxn_overlap_vs_r_${safe}_${Date.now()}.png`;
+  if (typeof overlapCanvas.toBlob !== "function") {
+    downloadHref(overlapCanvas.toDataURL("image/png"), filename);
+    return;
+  }
+  overlapCanvas.toBlob((blob) => {
+    if (!blob) {
+      showError("Could not save the plot image.");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    downloadHref(url, filename);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }, "image/png");
 }
 
 function copyConnections(name, button) {
@@ -3951,12 +4661,14 @@ function renderGraphNodeTable() {
       <td><button type="button" class="genes-view-btn">View</button></td>
       <td class="${myGenesClass}">${myGenes}</td>
       <td class="graph-edges">${aucText}</td>
-      <td><button type="button" class="links-view-btn">View</button></td>`;
+      <td><button type="button" class="links-view-btn">View</button></td>
+      <td><button type="button" class="overlap-view-btn">View</button></td>`;
     const box = tr.querySelector("input");
     box.addEventListener("change", () => setGraphNodeHidden(row.name, !box.checked));
     tr.querySelector(".graph-select-btn").addEventListener("click", () => selectNetworkNodeByName(row.name));
     tr.querySelector(".genes-view-btn").addEventListener("click", () => openPathwayGenes(row.name));
     tr.querySelector(".links-view-btn").addEventListener("click", () => openPathwayLinks(row.name));
+    tr.querySelector(".overlap-view-btn").addEventListener("click", () => openOverlapScatter(row.name));
     graphNodeTableBody.appendChild(tr);
   });
   updateInterestStatus();
@@ -3967,18 +4679,29 @@ function renderGraphNodeTable() {
 // must not look like the query itself failed (see onGo, which no longer
 // wraps this call in its own try/catch for exactly that reason).
 function setActiveTab(tab, rerender = true) {
-  activeTab = tab;
-  document.querySelectorAll(".view-tab").forEach((btn) => {
-    btn.setAttribute("aria-selected", btn.dataset.tab === tab ? "true" : "false");
-  });
-  if (rerender && cachedEdges) renderAll();
+  if (tab === "across") {
+    if (acrossViewAvailable()) {
+      setActiveTissue(ACROSS_SCOPE_ID, rerender);
+      activeTab = "heatmap";
+    } else {
+      tab = "network";
+      activeTab = tab;
+    }
+  } else {
+    if (isAcrossScope() && tab === "table") tab = "network";
+    activeTab = tab;
+  }
+  updateViewTabsForScope();
+  if (rerender && (cachedEdges || acrossViewAvailable())) renderAll();
 }
 
 function renderAll() {
   const visible = currentlyVisibleEdges();
+  const acrossHeatmap = isAcrossScope() && activeTab === "heatmap";
   networkSection.hidden = activeTab !== "network";
-  tableSection.hidden = activeTab !== "table";
-  heatmapSection.hidden = activeTab !== "heatmap";
+  tableSection.hidden = activeTab !== "table" || isAcrossScope();
+  heatmapSection.hidden = activeTab !== "heatmap" || isAcrossScope();
+  if (acrossSection) acrossSection.hidden = !acrossHeatmap;
 
   const renderErrors = [];
   function tryRender(label, fn) {
@@ -4000,8 +4723,9 @@ function renderAll() {
       });
     }
   }
-  if (activeTab === "table") tryRender("Network data table", renderTable);
-  if (activeTab === "heatmap") tryRender("Network Heatmap", renderHeatmap);
+  if (activeTab === "table" && !isAcrossScope()) tryRender("Network data table", renderTable);
+  if (activeTab === "heatmap" && !isAcrossScope()) tryRender("Network Heatmap", renderHeatmap);
+  if (acrossHeatmap) tryRender("Across tissues", renderAcrossHeatmap);
   tryRender("Legend", renderLegend);
 
   if (renderErrors.length > 0) {
@@ -4285,14 +5009,16 @@ function syncNameToggleButtons() {
 function setFullNodeNames(on) {
   fullNodeNames = Boolean(on);
   syncNameToggleButtons();
-  if (!isCyLive()) return;
-  cy.batch(() => {
-    cy.nodes().forEach((n) => {
-      if (isClusterLabelNode(n)) return;
-      n.data("label", nodeLabelText(n.data("fullName") || n.id()));
+  if (isCyLive()) {
+    cy.batch(() => {
+      cy.nodes().forEach((n) => {
+        if (isClusterLabelNode(n)) return;
+        n.data("label", nodeLabelText(n.data("fullName") || n.id()));
+      });
     });
-  });
-  cy.style(networkStyles());
+    cy.style(networkStyles());
+  }
+  if (isAcrossScope() && activeTab === "heatmap") renderAcrossHeatmap();
 }
 
 function syncSizeToggleButtons() {
@@ -4483,6 +5209,15 @@ function networkStyles() {
           "line-opacity": 0.9,
         },
       },
+      {
+        selector: "edge.sign-flip",
+        style: {
+          "line-style": "dashed",
+          "line-color": SIGN_FLIP_COLOR,
+          width: usesMapNodeStyle() ? 3.2 : 2.6,
+          "line-opacity": 0.95,
+        },
+      },
       interest,
       ...faded,
     ];
@@ -4517,6 +5252,15 @@ function networkStyles() {
       style: {
         "line-style": "dashed",
         "line-opacity": 0.9,
+      },
+    },
+    {
+      selector: "edge.sign-flip",
+      style: {
+        "line-style": "dashed",
+        "line-color": SIGN_FLIP_COLOR,
+        width: 2.6,
+        "line-opacity": 0.95,
       },
     },
     ...faded,
@@ -4671,8 +5415,15 @@ function renderNetwork(edges) {
     nodeIds.add(e.pathway_a);
     nodeIds.add(e.pathway_b);
   }
-  for (const row of graphRosterEntries()) {
-    if (!row.hidden) nodeIds.add(row.name);
+  const restrictToEdgeNodes = isAcrossScope() && acrossEdgeMode !== ACROSS_EDGE_ALL;
+  if (restrictToEdgeNodes) {
+    for (const name of queryMemberNames()) {
+      if (!hiddenGraphNames.has(name)) nodeIds.add(name);
+    }
+  } else {
+    for (const row of graphRosterEntries()) {
+      if (!row.hidden) nodeIds.add(row.name);
+    }
   }
   const degree = new Map();
   for (const e of edges) {
@@ -4702,17 +5453,23 @@ function renderNetwork(edges) {
     };
   });
   const edgeEls = edges.map((e, i) => {
-    const lineStyle = edgeConcordanceStyle(e.correlation, e.pathway_a, e.pathway_b);
+    const flip = Boolean(isAcrossScope() && e.signFlip);
+    const lineStyle = flip ? "dashed" : edgeConcordanceStyle(e.correlation, e.pathway_a, e.pathway_b);
+    const classes = [];
+    if (flip) classes.push("sign-flip");
+    else if (lineStyle === "dashed") classes.push("discordant");
     return {
       data: {
         id: `e${i}`,
         source: e.pathway_a,
         target: e.pathway_b,
         correlation: e.correlation,
-        color: edgeColor(e.correlation),
+        color: flip ? SIGN_FLIP_COLOR : edgeColor(e.correlation),
         lineStyle,
+        signFlip: flip,
+        tissueSummary: flip || (e.byTissue && isAcrossScope()) ? formatAcrossEdgeSummary(e) : "",
       },
-      classes: lineStyle === "dashed" ? "discordant" : "",
+      classes: classes.join(" "),
     };
   });
 
@@ -4765,7 +5522,28 @@ function renderNetwork(edges) {
     showNodeTooltip(evt.target);
   });
   cy.on("mouseout", "node", hideNodeTooltip);
+  cy.on("mouseover", "edge", (evt) => {
+    if (!isAcrossScope()) return;
+    const edge = evt.target;
+    const summary = edge.data("tissueSummary");
+    if (!summary) return;
+    nodeInfo.textContent = `${edge.data("source")} — ${edge.data("target")}: ${summary}`;
+  });
+  cy.on("mouseout", "edge", () => {
+    if (isAcrossScope()) nodeInfo.textContent = "";
+  });
   cy.on("pan zoom", hideNodeTooltip);
+}
+
+function formatAcrossEdgeSummary(edge) {
+  if (!edge || !edge.byTissue) return "";
+  const bits = [];
+  for (const tissueId of Object.keys(edge.byTissue)) {
+    const hit = edge.byTissue[tissueId];
+    bits.push(`${formatAcrossTissueLabel(tissueId)} r=${formatCorrelation(hit.correlation)}`);
+  }
+  const flip = edge.signFlip ? " · sign flip" : "";
+  return `${bits.join("; ")}${flip}`;
 }
 
 function renderTable(edges) {
@@ -4811,7 +5589,7 @@ function downloadHref(href, filename) {
 }
 
 function figureFilename(kind) {
-  const tissue = activeTissueId || currentTissueId || "tissue";
+  const tissue = isAcrossScope() ? "across_tissues" : (activeTissueId || currentTissueId || "tissue");
   return `pcxn_${kind}_${tissue}_${Date.now()}.png`;
 }
 
@@ -4932,6 +5710,10 @@ function saveNetworkPng() {
 }
 
 function saveHeatmapPng() {
+  if (isAcrossScope() && activeTab === "heatmap") {
+    saveAcrossPng();
+    return;
+  }
   const wrap = el("heatmap");
   const canvases = [];
   if (wrap) {
@@ -4993,6 +5775,522 @@ function exportCsv() {
     ? lastQuery.groups.reduce((n, g) => n + g.pathways.length, 0)
     : flattenQuerySet().length;
   a.download = `pcxn_${activeTissueId || currentTissueId}_${groupCount}groups_${pathwayCount}pathways_${Date.now()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function clampAcrossK(value) {
+  const n = parseInt(value, 10);
+  if (!Number.isFinite(n)) return ACROSS_K_DEFAULT;
+  return Math.min(ACROSS_K_MAX, Math.max(ACROSS_K_MIN, n));
+}
+
+function normalizeAcrossRowMode(value) {
+  return value === ACROSS_ROW_REPEAT ? ACROSS_ROW_REPEAT : ACROSS_ROW_UNIQUE;
+}
+
+function syncAcrossRowToggleButtons() {
+  document.querySelectorAll(".across-row-toggle").forEach((btn) => {
+    btn.setAttribute("aria-pressed", btn.dataset.acrossRows === acrossRowMode ? "true" : "false");
+  });
+}
+
+function setAcrossRowMode(mode) {
+  acrossRowMode = normalizeAcrossRowMode(mode);
+  syncAcrossRowToggleButtons();
+  writeUrlState();
+  if (isAcrossScope() && activeTab === "heatmap") renderAcrossHeatmap();
+}
+
+function acrossViewAvailable() {
+  const ids = lastQuery && Array.isArray(lastQuery.tissueIds) ? lastQuery.tissueIds : [];
+  if (ids.length < 2) return false;
+  return ids.some((id) => {
+    const cache = tissueResults[id];
+    return Boolean(cache && cache.status === "ok" && cache.seedSlices && Object.keys(cache.seedSlices).length);
+  });
+}
+
+function updateAcrossTabEnabled() {
+  if (!tissueTabList) return;
+  const btn = tissueTabList.querySelector(`.tissue-tab[data-tissue="${ACROSS_SCOPE_ID}"]`);
+  if (!btn) return;
+  const ok = acrossViewAvailable();
+  btn.setAttribute("aria-disabled", ok ? "false" : "true");
+  btn.title = ok
+    ? "Compare selected tissues on one network and heatmap"
+    : "Needs two or more tissues with loaded results";
+}
+
+function queryMemberNames() {
+  const names = new Set();
+  const list = lastQuery && lastQuery.groups ? lastQuery.groups : [];
+  for (const g of list) {
+    for (const name of g.pathways || []) names.add(name);
+  }
+  return names;
+}
+
+function acrossColumnIds() {
+  const ids = lastQuery && Array.isArray(lastQuery.tissueIds) ? lastQuery.tissueIds.slice() : selectedTissueIds();
+  const ordered = orderedTissueIds(ids);
+  const rest = ordered.filter((id) => id !== "combined");
+  return ordered.includes("combined") || ids.includes("combined") ? rest.concat("combined") : rest;
+}
+
+function formatAcrossTissueLabel(id) {
+  if (id === "combined") return "Pooled (all tissues)";
+  return String(id || "").replace(/_/g, " ");
+}
+
+function acrossShortName(name) {
+  let s = String(name || "");
+  s = s.replace(/^Pathway\./, "");
+  s = s.replace(/^(REACTOME|BIOCARTA|WIKIPATHWAYS|PID|KEGG_MEDICUS_REFERENCE|KEGG)_/, "");
+  return s.replace(/_/g, " ");
+}
+
+function acrossRowDisplay(name) {
+  const raw = String(name || "");
+  return fullNodeNames ? raw.replace(/_/g, " ") : acrossShortName(raw);
+}
+
+function mixRgb(a, b, t) {
+  const u = Math.max(0, Math.min(1, t));
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * u),
+    Math.round(a[1] + (b[1] - a[1]) * u),
+    Math.round(a[2] + (b[2] - a[2]) * u),
+  ];
+}
+
+function rgbCss(rgb) {
+  return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+}
+
+function acrossCorrFill(r, maxAbs) {
+  if (maxAbs <= 0 || r == null || !Number.isFinite(r)) return ACROSS_NS_FILL;
+  const t = Math.max(-1, Math.min(1, r / maxAbs));
+  const rgb = t >= 0 ? mixRgb(ACROSS_ZERO, ACROSS_POS, t) : mixRgb(ACROSS_ZERO, ACROSS_NEG, -t);
+  return rgbCss(rgb);
+}
+
+function indexSeedNeighborScores(seedSlices, queryNames) {
+  const byNeighbor = new Map();
+  for (const edges of Object.values(seedSlices || {})) {
+    if (!Array.isArray(edges)) continue;
+    for (const e of edges) {
+      if (!e || queryNames.has(e.pathway_b)) continue;
+      const score = Math.abs(e.correlation);
+      const prev = byNeighbor.get(e.pathway_b);
+      if (prev === undefined || score > prev.score) {
+        byNeighbor.set(e.pathway_b, {
+          pathway_b: e.pathway_b,
+          correlation: e.correlation,
+          score,
+          [pColumn]: e[pColumn],
+          [fdrColumn]: e[fdrColumn],
+        });
+      }
+    }
+  }
+  return byNeighbor;
+}
+
+function acrossCorrOk(abs, corrCutOff, tissueId) {
+  const cache = tissueResults[tissueId];
+  const inclusive = Boolean(cache && cache.corrInclusive && !corrManuallyAdjusted);
+  return inclusive ? abs + 1e-12 >= corrCutOff : abs > corrCutOff;
+}
+
+function buildAcrossTissueMatrix() {
+  const k = clampAcrossK(acrossK);
+  const fdrCutOff = parseFloat(pSlider.value) || 1;
+  const corrCutOff = parseFloat(corrSlider.value) || 0;
+  const queryNames = queryMemberNames();
+  const columns = acrossColumnIds();
+  const colMeta = columns.map((tissueId) => {
+    const cache = tissueResults[tissueId];
+    if (!cache || cache.status !== "ok") {
+      return {
+        tissueId,
+        empty: true,
+        annotation: cache && cache.errorMessage ? "query failed" : "no significant edges",
+        index: new Map(),
+      };
+    }
+    const index = indexSeedNeighborScores(cache.seedSlices, queryNames);
+    let nSig = 0;
+    for (const rec of index.values()) {
+      if (passesFdrCutoff(rec, fdrCutOff)) nSig += 1;
+    }
+    return {
+      tissueId,
+      empty: nSig === 0,
+      annotation: nSig === 0 ? "no significant edges" : "",
+      index,
+    };
+  });
+
+  const repeat = acrossRowMode === ACROSS_ROW_REPEAT;
+  const topInByName = new Map();
+  const seen = new Set();
+  const groups = [];
+  for (const col of colMeta) {
+    if (col.empty) continue;
+    const candidates = [];
+    for (const rec of col.index.values()) {
+      if (!passesFdrCutoff(rec, fdrCutOff)) continue;
+      if (!acrossCorrOk(rec.score, corrCutOff, col.tissueId)) continue;
+      candidates.push(rec);
+    }
+    candidates.sort((a, b) => b.score - a.score || String(a.pathway_b).localeCompare(String(b.pathway_b)));
+    candidates.slice(0, k).forEach((rec, i) => {
+      const name = rec.pathway_b;
+      if (!topInByName.has(name)) topInByName.set(name, []);
+      topInByName.get(name).push({ tissueId: col.tissueId, rank: i + 1 });
+    });
+    const names = [];
+    for (let i = 0; i < candidates.length; i += 1) {
+      if (names.length >= k) break;
+      const name = candidates[i].pathway_b;
+      if (!repeat && seen.has(name)) continue;
+      if (!repeat) seen.add(name);
+      names.push({ name, rank: i + 1 });
+    }
+    if (names.length) groups.push({ tissueId: col.tissueId, names });
+  }
+
+  const rows = [];
+  for (const g of groups) {
+    for (const item of g.names) {
+      rows.push({
+        name: item.name,
+        groupTissue: g.tissueId,
+        rank: item.rank,
+        topIn: topInByName.get(item.name) || [],
+      });
+    }
+  }
+
+  let maxAbs = 0;
+  const cells = rows.map((row) =>
+    colMeta.map((col) => {
+      const rec = col.index.get(row.name);
+      if (!rec) return { r: null, sig: false };
+      const sig = passesFdrCutoff(rec, fdrCutOff);
+      if (sig) maxAbs = Math.max(maxAbs, Math.abs(rec.correlation));
+      return { r: rec.correlation, sig, rec };
+    })
+  );
+
+  return { columns, colMeta, groups, rows, cells, maxAbs, k, fdrCutOff, corrCutOff, rowMode: acrossRowMode };
+}
+
+function sizeAcrossCanvas(canvas, cssW, cssH) {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.round(cssW * dpr));
+  canvas.height = Math.max(1, Math.round(cssH * dpr));
+  canvas.style.width = `${cssW}px`;
+  canvas.style.height = `${cssH}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+
+function wrapAcrossLabel(ctx, text, maxWidth, maxLines) {
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(test).width > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  const last = kept[maxLines - 1];
+  kept[maxLines - 1] = last.length > 3 ? `${last.replace(/…$/, "").slice(0, Math.max(3, last.length - 1))}…` : `${last}…`;
+  return kept;
+}
+
+function bindAcrossHover() {
+  const canvas = el("acrossHeatmap");
+  if (!canvas || acrossHoverBound) return;
+  acrossHoverBound = true;
+  canvas.addEventListener("mousemove", (evt) => {
+    if (!acrossTooltip) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = evt.clientX - rect.left;
+    const y = evt.clientY - rect.top;
+    const hit = acrossHitCells.find((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
+    if (!hit) {
+      acrossTooltip.hidden = true;
+      return;
+    }
+    const fdrText = hit.cell && hit.cell.rec ? formatMetric(hit.cell.rec[fdrColumn]) : "";
+    const rText = hit.cell && hit.cell.sig && typeof hit.cell.r === "number"
+      ? formatCorrelation(hit.cell.r)
+      : "not significant";
+    const k = acrossMatrix && acrossMatrix.k ? acrossMatrix.k : acrossK;
+    const listed = hit.row
+      ? `<br>Listed under ${escapeHtml(formatAcrossTissueLabel(hit.row.groupTissue))} (#${hit.row.rank})`
+      : "";
+    const topIn = hit.row && Array.isArray(hit.row.topIn) && hit.row.topIn.length
+      ? `<br>Top ${k} in: ${hit.row.topIn.map((h) => `${escapeHtml(formatAcrossTissueLabel(h.tissueId))} (#${h.rank})`).join(", ")}`
+      : "";
+    acrossTooltip.hidden = false;
+    acrossTooltip.innerHTML = `<strong>${escapeHtml(hit.rowName)}</strong><br>${escapeHtml(formatAcrossTissueLabel(hit.tissueId))}<br>r = ${escapeHtml(rText)}${fdrText ? `<br>FDR = ${escapeHtml(fdrText)}` : ""}${listed}${topIn}`;
+    const pad = 12;
+    let left = evt.clientX + pad;
+    let top = evt.clientY + pad;
+    const tw = acrossTooltip.offsetWidth || 200;
+    const th = acrossTooltip.offsetHeight || 60;
+    if (left + tw > window.innerWidth - 8) left = evt.clientX - tw - pad;
+    if (top + th > window.innerHeight - 8) top = evt.clientY - th - pad;
+    acrossTooltip.style.left = `${left}px`;
+    acrossTooltip.style.top = `${top}px`;
+  });
+  canvas.addEventListener("mouseleave", () => {
+    if (acrossTooltip) acrossTooltip.hidden = true;
+  });
+}
+
+function renderAcrossHeatmap() {
+  const canvas = el("acrossHeatmap");
+  const wrap = el("acrossHeatmapWrap");
+  if (!canvas) return;
+  bindAcrossHover();
+  acrossHitCells = [];
+  if (acrossTooltip) acrossTooltip.hidden = true;
+
+  if (!acrossViewAvailable()) {
+    if (acrossStatus) {
+      acrossStatus.textContent = "Select two or more tissues and Build network to compare neighbourhoods. Network Heatmap is still the per-tissue view.";
+    }
+    const ctx = sizeAcrossCanvas(canvas, Math.max(wrap ? wrap.clientWidth : 640, 640), 160);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 640, 160);
+    ctx.fillStyle = "#555";
+    ctx.font = "13px Arial, sans-serif";
+    ctx.fillText("Across tissues needs two or more tissues in the current result.", 16, 48);
+    acrossMatrix = null;
+    return;
+  }
+
+  const matrix = buildAcrossTissueMatrix();
+  acrossMatrix = matrix;
+  const nRows = matrix.rows.length;
+  const nCols = matrix.columns.length;
+  if (resultMeta && lastQuery) {
+    resultMeta.hidden = false;
+    copyLinkButton.hidden = false;
+    resultMeta.textContent = `${lastQuery.selectedCount} pathway(s) across ${lastQuery.groupCount} group(s) × ${lastQuery.tissueIds.length} tissues — ${nRows} across-tissue neighbour row(s)`;
+  }
+  if (acrossStatus) {
+    const emptyN = matrix.colMeta.filter((c) => c.empty).length;
+    const modeBit = matrix.rowMode === ACROSS_ROW_REPEAT
+      ? `top ${matrix.k} in each tissue; shared neighbours repeat`
+      : `union of top ${matrix.k} per tissue`;
+    acrossStatus.textContent = nRows
+      ? `${nRows} row${nRows === 1 ? "" : "s"} (${modeBit}). Scale ±${matrix.maxAbs.toFixed(2)}.${emptyN ? ` ${emptyN} column(s) have no significant edges.` : ""}`
+      : "No FDR-significant neighbours at the current cutoffs.";
+  }
+
+  const cellW = 78;
+  const cellH = 28;
+  const groupW = 22;
+  const labelW = fullNodeNames ? 360 : 220;
+  const headerH = 78;
+  const legendW = 70;
+  const pad = 12;
+  const groupGap = 5;
+  const combinedGap = 10;
+
+  const colX = [];
+  let x = pad + groupW + labelW;
+  for (let i = 0; i < nCols; i++) {
+    if (matrix.columns[i] === "combined") x += combinedGap;
+    colX.push(x);
+    x += cellW;
+  }
+  const gridW = nCols ? colX[nCols - 1] + cellW : pad + groupW + labelW;
+  const rowY = [];
+  let y = headerH;
+  let prevGroup = null;
+  for (let i = 0; i < nRows; i++) {
+    const group = matrix.rows[i].groupTissue;
+    if (prevGroup && group !== prevGroup) y += groupGap;
+    rowY.push(y);
+    y += cellH;
+    prevGroup = group;
+  }
+  const gridH = nRows ? rowY[nRows - 1] + cellH : headerH + 40;
+  const cssW = Math.max(wrap ? wrap.clientWidth || 0 : 0, gridW + legendW + pad);
+  const cssH = Math.max(gridH + pad, 220);
+  const ctx = sizeAcrossCanvas(canvas, cssW, cssH);
+
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, cssW, cssH);
+  ctx.font = "11px Arial, sans-serif";
+  ctx.textBaseline = "middle";
+
+  for (let j = 0; j < nCols; j++) {
+    const cx = colX[j];
+    const label = formatAcrossTissueLabel(matrix.columns[j]);
+    const lines = wrapAcrossLabel(ctx, label, cellW - 6, 3);
+    ctx.fillStyle = "#222";
+    ctx.textAlign = "center";
+    const top = 10;
+    lines.forEach((line, li) => ctx.fillText(line, cx + cellW / 2, top + 10 + li * 12));
+    if (matrix.colMeta[j].annotation) {
+      ctx.fillStyle = "#666";
+      ctx.font = "italic 9px Arial, sans-serif";
+      const notes = wrapAcrossLabel(ctx, matrix.colMeta[j].annotation, cellW - 6, 2);
+      notes.forEach((line, li) => ctx.fillText(line, cx + cellW / 2, top + 10 + lines.length * 12 + 10 + li * 10));
+      ctx.font = "11px Arial, sans-serif";
+    }
+    if (matrix.columns[j] === "combined" && j > 0) {
+      ctx.fillStyle = "#222";
+      ctx.fillRect(cx - combinedGap + 4, headerH - 8, 2, gridH - headerH + 8);
+    }
+  }
+
+  prevGroup = null;
+  let groupStartY = nRows ? rowY[0] : headerH;
+  for (let i = 0; i <= nRows; i++) {
+    const group = i < nRows ? matrix.rows[i].groupTissue : null;
+    if (i === nRows || (prevGroup && group !== prevGroup)) {
+      const endY = i < nRows ? rowY[i] - groupGap / 2 : gridH;
+      const mid = (groupStartY + endY) / 2;
+      ctx.save();
+      ctx.translate(pad + groupW / 2, mid);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = "#444";
+      ctx.textAlign = "center";
+      ctx.font = "10px Arial, sans-serif";
+      const gLabel = formatAcrossTissueLabel(prevGroup);
+      const gLines = wrapAcrossLabel(ctx, gLabel, Math.max(40, endY - groupStartY - 4), 2);
+      gLines.forEach((line, li) => ctx.fillText(line, 0, (li - (gLines.length - 1) / 2) * 11));
+      ctx.restore();
+      if (i < nRows) {
+        ctx.fillStyle = "#888";
+        ctx.fillRect(pad, rowY[i] - groupGap / 2 - 0.5, gridW - pad, 1);
+        groupStartY = rowY[i];
+      }
+    }
+    if (i < nRows) prevGroup = group;
+  }
+
+  ctx.font = "11px Arial, sans-serif";
+  ctx.textAlign = "right";
+  for (let i = 0; i < nRows; i++) {
+    const ry = rowY[i];
+    const label = acrossRowDisplay(matrix.rows[i].name);
+    ctx.fillStyle = "#222";
+    const lines = wrapAcrossLabel(ctx, label, labelW - 8, 2);
+    lines.forEach((line, li) => {
+      ctx.fillText(line, pad + groupW + labelW - 6, ry + cellH / 2 + (li - (lines.length - 1) / 2) * 11);
+    });
+    for (let j = 0; j < nCols; j++) {
+      const cell = matrix.cells[i][j];
+      const cx0 = colX[j];
+      const sig = Boolean(cell && cell.sig && typeof cell.r === "number");
+      ctx.fillStyle = sig ? acrossCorrFill(cell.r, matrix.maxAbs) : ACROSS_NS_FILL;
+      ctx.fillRect(cx0, ry, cellW - 1, cellH - 1);
+      if (sig) {
+        const t = matrix.maxAbs > 0 ? Math.abs(cell.r) / matrix.maxAbs : 0;
+        ctx.fillStyle = t > 0.55 ? "#fff" : "#111";
+        ctx.textAlign = "center";
+        ctx.fillText(cell.r.toFixed(2), cx0 + (cellW - 1) / 2, ry + cellH / 2);
+        ctx.textAlign = "right";
+      }
+      acrossHitCells.push({
+        x: cx0,
+        y: ry,
+        w: cellW - 1,
+        h: cellH - 1,
+        rowName: matrix.rows[i].name,
+        row: matrix.rows[i],
+        tissueId: matrix.columns[j],
+        cell,
+      });
+    }
+  }
+
+  const legendX = gridW + 16;
+  const legendY = headerH;
+  const legendH = Math.max(120, Math.min(220, gridH - headerH));
+  const grad = ctx.createLinearGradient(0, legendY, 0, legendY + legendH);
+  grad.addColorStop(0, rgbCss(ACROSS_POS));
+  grad.addColorStop(0.5, rgbCss(ACROSS_ZERO));
+  grad.addColorStop(1, rgbCss(ACROSS_NEG));
+  ctx.fillStyle = grad;
+  ctx.fillRect(legendX, legendY, 14, legendH);
+  ctx.strokeStyle = "#888";
+  ctx.strokeRect(legendX + 0.5, legendY + 0.5, 13, legendH - 1);
+  ctx.fillStyle = "#222";
+  ctx.textAlign = "left";
+  ctx.font = "10px Arial, sans-serif";
+  const maxLabel = matrix.maxAbs ? matrix.maxAbs.toFixed(2) : "0";
+  ctx.fillText(`+${maxLabel}`, legendX + 18, legendY + 6);
+  ctx.fillText("0", legendX + 18, legendY + legendH / 2);
+  ctx.fillText(`−${maxLabel}`, legendX + 18, legendY + legendH - 4);
+  ctx.fillStyle = ACROSS_NS_FILL;
+  ctx.fillRect(legendX, legendY + legendH + 16, 14, 14);
+  ctx.strokeRect(legendX + 0.5, legendY + legendH + 16.5, 13, 13);
+  ctx.fillStyle = "#222";
+  ctx.fillText("n.s.", legendX + 18, legendY + legendH + 23);
+}
+
+function saveAcrossPng() {
+  const canvas = el("acrossHeatmap");
+  if (!canvas || !canvas.width) {
+    showError("No heatmap to save.");
+    return;
+  }
+  const filename = `pcxn_across_tissues_${Date.now()}.png`;
+  if (typeof canvas.toBlob !== "function") {
+    downloadHref(canvas.toDataURL("image/png"), filename);
+    return;
+  }
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      showError("Could not save the heatmap image.");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    downloadHref(url, filename);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }, "image/png");
+}
+
+function exportAcrossCsv() {
+  const matrix = acrossMatrix || buildAcrossTissueMatrix();
+  if (!matrix || !matrix.rows.length) {
+    showError("No across-tissue matrix to export.");
+    return;
+  }
+  const header = ["pathway", "listed_in", "rank", ...matrix.columns];
+  const lines = [header, ...matrix.rows.map((row, i) => {
+    const vals = matrix.cells[i].map((cell) => (
+      cell && cell.sig && typeof cell.r === "number" ? formatCorrelation(cell.r) : ""
+    ));
+    return [row.name, row.groupTissue, String(row.rank || ""), ...vals];
+  })];
+  const csv = lines.map((row) => row.map(csvField).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `pcxn_across_tissues_${matrix.rows.length}rows_${Date.now()}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -5085,6 +6383,22 @@ resetButton.addEventListener("click", onReset);
 saveNetworkPngButton.addEventListener("click", saveNetworkPng);
 if (saveNetworkCsvButton) saveNetworkCsvButton.addEventListener("click", exportCsv);
 saveHeatmapPngButton.addEventListener("click", saveHeatmapPng);
+if (saveAcrossPngButton) saveAcrossPngButton.addEventListener("click", saveAcrossPng);
+if (exportAcrossCsvButton) exportAcrossCsvButton.addEventListener("click", exportAcrossCsv);
+if (acrossKInput) {
+  acrossKInput.addEventListener("change", () => {
+    acrossK = clampAcrossK(acrossKInput.value);
+    acrossKInput.value = String(acrossK);
+    writeUrlState();
+    if (isAcrossScope() && activeTab === "heatmap") renderAcrossHeatmap();
+  });
+}
+document.querySelectorAll(".across-row-toggle").forEach((btn) => {
+  btn.addEventListener("click", () => setAcrossRowMode(btn.dataset.acrossRows));
+});
+document.querySelectorAll(".across-edge-toggle").forEach((btn) => {
+  btn.addEventListener("click", () => setAcrossEdgeMode(btn.dataset.acrossEdges));
+});
 exportCsvButton.addEventListener("click", exportCsv);
 copyPathwaysButton.addEventListener("click", copyVisiblePathways);
 copyGenesButton.addEventListener("click", copyVisiblePathwayGenes);
@@ -5111,6 +6425,8 @@ copyPathwayLinksButton.addEventListener("click", () => {
   copyConnections(linksDialogPathway, copyPathwayLinksButton);
 });
 linksDialogClose.addEventListener("click", () => linksDialog.close());
+if (overlapDialogClose) overlapDialogClose.addEventListener("click", () => overlapDialog.close());
+if (saveOverlapPngButton) saveOverlapPngButton.addEventListener("click", saveOverlapPng);
 el("edgeTable").addEventListener("click", (evt) => {
   const btn = evt.target.closest("[data-pathway]");
   if (btn) openPathwayGenes(btn.dataset.pathway);
@@ -5121,7 +6437,11 @@ pSlider.addEventListener("input", () => {
   pCutoffInput.value = pSlider.value;
   updateSliderLabels();
   writeUrlState();
-  if (cachedEdges) renderAll();
+  if (isAcrossScope()) {
+    applyAcrossScope();
+    return;
+  }
+  if (cachedEdges || acrossViewAvailable()) renderAll();
 });
 if (thresholdBannerClose) {
   thresholdBannerClose.addEventListener("click", hideThresholdBanner);
@@ -5244,7 +6564,11 @@ fromGenesDialog.addEventListener("close", () => {
 fromGenesTable.querySelector("thead").addEventListener("click", onFromGenesSortClick);
 el("errorDismiss").addEventListener("click", clearError);
 document.querySelectorAll(".view-tab").forEach((btn) => {
-  btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
+  btn.addEventListener("click", () => {
+    if (btn.hidden) return;
+    setActiveTab(btn.dataset.tab);
+    writeUrlState();
+  });
 });
 
 document.addEventListener("click", (evt) => {
@@ -5324,30 +6648,38 @@ function splitExamplePathways(value) {
     .filter(Boolean);
 }
 
-document.querySelectorAll(".example-chip[data-pathway], .example-chip[data-pathways]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const groups = [];
-    const first = btn.dataset.pathways
-      ? splitExamplePathways(btn.dataset.pathways)
-      : btn.dataset.pathway
-        ? [btn.dataset.pathway]
-        : [];
-    if (first.length) groups.push({ name: btn.dataset.groupName || "", pathways: first });
-    const second = splitExamplePathways(btn.dataset.pathways2 || btn.dataset["pathways-2"]);
-    if (second.length) {
-      groups.push({
-        name: btn.dataset.groupName2 || btn.dataset["groupName-2"] || "",
-        pathways: second,
-      });
+function applyExampleChip(btn) {
+  const groups = [];
+  const first = btn.dataset.pathways
+    ? splitExamplePathways(btn.dataset.pathways)
+    : btn.dataset.pathway
+      ? [btn.dataset.pathway]
+      : [];
+  if (first.length) groups.push({ name: btn.dataset.groupName || "", pathways: first });
+  const second = splitExamplePathways(btn.dataset.pathways2 || btn.dataset["pathways-2"]);
+  if (second.length) {
+    groups.push({
+      name: btn.dataset.groupName2 || btn.dataset["groupName-2"] || "",
+      pathways: second,
+    });
+  }
+  if (groups.length === 0) return;
+  const topN = btn.dataset.topN === undefined || btn.dataset.topN === "" ? null : Number(btn.dataset.topN);
+  const corr = btn.dataset.corr === undefined || btn.dataset.corr === "" ? null : Number(btn.dataset.corr);
+  loadExample({ groups, collection: btn.dataset.collection, topN, corr });
+}
+
+if (landing) {
+  landing.addEventListener("click", (evt) => {
+    const tab = evt.target.closest(".landing-tab");
+    if (tab && landing.contains(tab)) {
+      setStartMode(tab.dataset.start, true);
+      return;
     }
-    const topN = btn.dataset.topN === undefined || btn.dataset.topN === "" ? null : Number(btn.dataset.topN);
-    const corr = btn.dataset.corr === undefined || btn.dataset.corr === "" ? null : Number(btn.dataset.corr);
-    loadExample({ groups, collection: btn.dataset.collection, topN, corr });
+    const btn = evt.target.closest(".example-chip[data-pathway], .example-chip[data-pathways]");
+    if (btn && landing.contains(btn)) applyExampleChip(btn);
   });
-});
-document.querySelectorAll(".landing-tab").forEach((btn) => {
-  btn.addEventListener("click", () => setStartMode(btn.dataset.start, true));
-});
+}
 if (landingKeywordTerms) {
   landingKeywordTerms.addEventListener("input", renderLandingKeywords);
 }
