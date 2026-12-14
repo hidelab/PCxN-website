@@ -40,9 +40,6 @@ Local ETL output under `output/` and raw dumps under `data/` are **not** committ
 ```
 explore-site/     # live UI (host this on GitHub Pages)
 scripts/          # ETL: TSV → per-pathway JSON slices + indexes
-OLD/              # local archives only (gitignored)
-output/           # local built dataset (gitignored; publish to HF)
-data/             # local raw pathway estimate TSVs (gitignored)
 .nojekyll         # allow GitHub Pages to serve this tree as-is
 ```
 
