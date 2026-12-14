@@ -2,8 +2,23 @@
 # (https://huggingface.co/datasets/sgupta15/pcxn-explore-data)
 output/
 
-# Local UI backup; the live site is explore-site/
+# Fetched Reactome/KEGG titles for pathway display names (curated TSV/txt are committed)
+scripts/resources/pathway_display_names/ReactomePathways.txt
+scripts/resources/pathway_display_names/kegg_hsa_pathways.tsv
+scripts/resources/pathway_display_names/reactome_version.txt
+scripts/resources/pathway_display_names/kegg_info.txt
+
+# Local UI backups / archives
 explore-site-simple/
+explore-site.zip
+scripts/old/
+OLD/
+
+# Local pathway estimate dumps (not published via git)
+data/
+
+# Sync / cache logs
+**/hf_sync.log
 
 # OS / editor
 .DS_Store
@@ -19,9 +34,6 @@ __pycache__/
 venv/
 *.egg-info/
 
-explore-site-simple/
-explore-site.zip
-output/
 gene_membership.json
 
 .Rhistory

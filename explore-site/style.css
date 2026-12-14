@@ -183,6 +183,7 @@ main.query-dock-bottom #index-meta {
   gap: 8px 10px;
 }
 .toolbar-field { min-width: 0; }
+.toolbar-background { flex: 0 1 140px; max-width: 160px; }
 .toolbar-tissue { flex: 1 1 140px; max-width: 180px; }
 .toolbar-collection { flex: 1 1 190px; max-width: 240px; }
 .toolbar-num input { width: 4.5rem; }
@@ -256,10 +257,45 @@ button.seeds-summary:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 240px;
+  padding-right: 6px;
 }
 .group-tab .group-swatch {
   width: 8px;
   height: 8px;
+  flex: none;
+}
+.group-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.group-tab-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.08);
+  color: #444;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.group-tab-remove:hover,
+.group-tab-remove:focus-visible {
+  background: rgba(180, 35, 24, 0.14);
+  color: #b42318;
+  outline: none;
+}
+.group-tab[aria-selected="true"] .group-tab-remove {
+  background: rgba(0, 0, 0, 0.1);
 }
 #query-form .tissue-chip-list { display: none; }
 #query-form .toolbar-actions button { margin-top: 0; }
@@ -270,11 +306,16 @@ button.seeds-summary:hover {
   display: grid;
   gap: 10px;
 }
-.tissue-combobox { width: 100%; }
+.tissue-combobox { width: 100%; min-width: 0; max-width: 100%; }
 .tissue-summary {
+  position: relative;
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   text-align: left;
-  padding: 2px 4px;
+  padding: 2px 28px 2px 4px;
   border: 1px solid #888;
   border-radius: 0;
   background: #fff;
@@ -282,6 +323,24 @@ button.seeds-summary:hover {
   font-family: inherit;
   color: #000;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  appearance: none;
+}
+.tissue-summary::after {
+  content: "▾";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+.tissue-summary[aria-expanded="true"]::after {
+  content: "▴";
 }
 button.tissue-summary:hover {
   background: #f3f3f3;
@@ -556,8 +615,18 @@ button.tissue-summary:hover {
   color: var(--muted);
 }
 #graphNodeTable .graph-edges,
-#graphNodeTable .graph-my-genes { white-space: nowrap; }
-#graphNodeTable .graph-my-genes.has-hits { font-weight: 700; color: #b45309; }
+#graphNodeTable .graph-details {
+  line-height: 1.45;
+}
+#graphNodeTable .graph-details-sep {
+  margin: 0 0.2em;
+  color: var(--muted);
+}
+#graphNodeTable .graph-interest-genes { white-space: nowrap; }
+#graphNodeTable .graph-interest-genes.has-hits {
+  font-weight: 700;
+  color: #b45309;
+}
 #graphNodeTable .graph-swatch {
   width: 8px;
   height: 8px;
@@ -947,10 +1016,46 @@ button.example-chip:hover {
   overflow-x: auto;
 }
 .tissue-tab-list .tissue-tab {
-  text-transform: capitalize;
-  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-transform: none;
+  flex: 0 1 auto;
   white-space: nowrap;
-  max-width: 100%;
+  max-width: 200px;
+  padding-right: 6px;
+}
+.tissue-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tissue-tab-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.08);
+  color: #444;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.tissue-tab-remove:hover,
+.tissue-tab-remove:focus-visible {
+  background: rgba(0, 0, 0, 0.16);
+  color: #111;
+  outline: none;
+}
+.tissue-tab[aria-selected="true"] .tissue-tab-remove {
+  background: rgba(0, 0, 0, 0.1);
 }
 .tissue-tab.is-error { color: #b42318; }
 .tab {
@@ -1260,7 +1365,33 @@ section h2 { font-size: 14px; margin: 0 0 6px; }
   height: 640px;
 }
 
-#network-section, #heatmap-section, #across-section, #table-section { margin-bottom: 24px; }
+#network-section, #heatmap-section, #across-section, #table-section, #pathways-section { margin-bottom: 24px; }
+.pathway-info-table-wrap {
+  overflow: auto;
+  max-width: 100%;
+}
+#pathwayInfoTable .pathway-info-name {
+  font-weight: 600;
+  min-width: 12rem;
+}
+#pathwayInfoTable .pathway-info-role {
+  white-space: nowrap;
+}
+#pathwayInfoTable .pathway-info-edges {
+  white-space: nowrap;
+  text-align: right;
+}
+#pathwayInfoTable .pathway-info-list {
+  max-width: 22rem;
+  white-space: normal;
+  word-break: break-word;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+#pathwayInfoTable .pathway-info-list.has-hits {
+  color: #b45309;
+  font-weight: 600;
+}
 .across-k-field {
   display: flex;
   align-items: center;
@@ -1296,13 +1427,15 @@ section h2 { font-size: 14px; margin: 0 0 6px; }
   font-size: 0.8rem;
   color: var(--muted);
 }
-.pathway-link, .genes-view-btn, .links-view-btn {
+.pathway-link, .genes-view-btn, .links-view-btn, .overlap-view-btn {
   border: 0;
   background: none;
   padding: 0;
+  border-radius: 0;
   color: var(--link);
   font: inherit;
   font-size: inherit;
+  font-weight: inherit;
   cursor: pointer;
   text-align: left;
   text-decoration: underline;
@@ -1311,9 +1444,11 @@ section h2 { font-size: 14px; margin: 0 0 6px; }
   color: var(--link-hover);
   text-decoration: underline;
   background: none;
+  border-color: transparent;
 }
 #graphNodeTable .genes-view-btn,
-#graphNodeTable .links-view-btn { white-space: nowrap; }
+#graphNodeTable .links-view-btn,
+#graphNodeTable .overlap-view-btn { white-space: nowrap; }
 
 #genesDialog { width: min(560px, calc(100vw - 32px)); }
 #linksDialog { width: min(720px, calc(100vw - 32px)); }
@@ -1333,7 +1468,41 @@ section h2 { font-size: 14px; margin: 0 0 6px; }
   height: auto;
   max-width: 900px;
 }
-#graphNodeTable .overlap-view-btn { white-space: nowrap; }
+#graphNodeTable th.sortable-th {
+  padding: 0;
+}
+#graphNodeTable .sort-th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+#graphNodeTable .sort-th-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: transparent;
+  color: inherit;
+}
+#graphNodeTable .sort-th-btn .sort-ind {
+  font-size: 0.7rem;
+  opacity: 0.55;
+  font-weight: 400;
+}
+#graphNodeTable .sort-th-btn[aria-sort="ascending"] .sort-ind,
+#graphNodeTable .sort-th-btn[aria-sort="descending"] .sort-ind {
+  opacity: 1;
+  font-weight: 700;
+}
 #linksDialog .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #linksDialog .graph-swatch {
   width: 8px;
@@ -1376,12 +1545,43 @@ section h2 { font-size: 14px; margin: 0 0 6px; }
 
 .node-info .text-btn { margin-left: 8px; }
 
-footer {
+footer,
+footer.site-footer {
   color: var(--muted);
   font-size: 0.75rem;
   padding-top: 16px;
   border-top: 1px solid var(--border);
-  margin-top: 20px;
+  margin-top: 28px;
+}
+.site-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.35rem 0.45rem;
+  text-align: right;
+}
+.site-footer-nav a,
+.site-footer-nav .text-btn {
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 400;
+}
+.site-footer-nav a:hover,
+.site-footer-nav .text-btn:hover {
+  color: var(--text);
+  text-decoration: underline;
+  background: none;
+  border-color: transparent;
+}
+.site-footer-sep {
+  color: var(--muted);
+  opacity: 0.7;
+  user-select: none;
 }
 
 dialog {
@@ -1398,15 +1598,14 @@ dialog p { color: var(--muted); font-size: 0.92rem; }
 dialog button { margin-top: 8px; }
 
 .group-lookup { margin-top: 8px; }
-.group-lookup-label {
-  margin: 0 0 4px;
-  font-size: 0.8rem;
+.group-lookup-line {
+  margin: 0;
+  font-size: 0.85rem;
   color: var(--muted);
+  line-height: 1.45;
 }
-.group-lookup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.group-lookup-line .text-btn {
+  font-size: inherit;
 }
 
 #fromGenesDialog {

@@ -30,7 +30,8 @@ const addGroupButton = el("addGroupButton");
 const fetchCounterEl = el("fetchCounter");
 const topNInput = el("topNInput");
 const corrCutoffInput = el("corrCutoffInput");
-const pCutoffInput = el("pCutoffInput");
+const overlapCutoffInput = el("overlapCutoffInput");
+const jaccardCutoffInput = el("jaccardCutoffInput");
 const queryForm = el("query-form");
 const seedsSummary = el("seedsSummary");
 const seedsPanel = el("seedsPanel");
@@ -41,6 +42,8 @@ const resetButton = el("resetButton");
 const queryStatus = el("query-status");
 const indexMeta = el("index-meta");
 const landing = el("landing");
+const exploreIntro = el("exploreIntro");
+const exploreHeading = el("exploreHeading");
 const landingPanelPathways = el("landingPanelPathways");
 const landingPanelKeywords = el("landingPanelKeywords");
 const landingPanelGenes = el("landingPanelGenes");
@@ -53,6 +56,7 @@ const landingKeywordCount = el("landingKeywordCount");
 const landingKeywordSelectAll = el("landingKeywordSelectAll");
 const landingKeywordClearVisible = el("landingKeywordClearVisible");
 const landingCollectionHint = el("landingCollectionHint");
+const landingPathwayStatus = el("landingPathwayStatus");
 const landingGenesList = el("landingGenesList");
 const landingGenesQCutoff = el("landingGenesQCutoff");
 const landingGenesFind = el("landingGenesFind");
@@ -62,8 +66,6 @@ const landingGenesTable = el("landingGenesTable");
 const landingGenesTableBody = landingGenesTable ? landingGenesTable.querySelector("tbody") : null;
 const landingGenesSelectAll = el("landingGenesSelectAll");
 const landingGenesClearVisible = el("landingGenesClearVisible");
-const landingGenesAdd = el("landingGenesAdd");
-const landingGenesBuild = el("landingGenesBuild");
 const landingPanelScores = el("landingPanelScores");
 const landingScoresList = el("landingScoresList");
 const landingScoresQCutoff = el("landingScoresQCutoff");
@@ -83,9 +85,12 @@ const results = el("results");
 const resultMeta = el("result-meta");
 const liveFilters = el("live-filters");
 const corrSlider = el("corrSlider");
-const pSlider = el("pSlider");
+const overlapSlider = el("overlapSlider");
+const jaccardSlider = el("jaccardSlider");
 const corrSliderValue = el("corrSliderValue");
-const pSliderValue = el("pSliderValue");
+const overlapSliderValue = el("overlapSliderValue");
+const jaccardSliderValue = el("jaccardSliderValue");
+const INTERNAL_FDR_CUTOFF = 0.05; // fixed statistical filter for neighbor selection; not user-facing
 const networkSection = el("network-section");
 const heatmapSection = el("heatmap-section");
 const acrossSection = el("across-section");
@@ -95,6 +100,10 @@ const acrossTooltip = el("acrossTooltip");
 const saveAcrossPngButton = el("saveAcrossPngButton");
 const exportAcrossCsvButton = el("exportAcrossCsvButton");
 const tableSection = el("table-section");
+const pathwaysSection = el("pathways-section");
+const pathwayInfoTable = el("pathwayInfoTable");
+const exportPathwayInfoCsvButton = el("exportPathwayInfoCsvButton");
+let pathwayInfoDataTable = null;
 const nodeInfo = el("node-info");
 const thresholdBanner = el("thresholdBanner");
 const thresholdBannerText = el("thresholdBannerText");
@@ -123,6 +132,9 @@ const overlapCanvas = el("overlapCanvas");
 const overlapDialogClose = el("overlapDialogClose");
 const saveOverlapPngButton = el("saveOverlapPngButton");
 const layoutSelect = el("layoutSelect");
+const clusterWeightSelect = el("clusterWeightSelect");
+const clusterLabelsToggle = el("clusterLabelsToggle");
+const edgeContrastToggle = el("edgeContrastToggle");
 const classicLegendNote = el("classicLegendNote");
 const emLegendNote = el("emLegendNote");
 const hubmapLegendNote = el("hubmapLegendNote");
@@ -176,22 +188,47 @@ const citeDialog = el("citeDialog");
 const homeLink = el("homeLink");
 const homeBrand = el("homeBrand");
 
-el("data-base-url-display").textContent = DATA_BASE_URL;
-if (typeof GITHUB_REPO_URL === "string" && GITHUB_REPO_URL) {
-  githubLink.href = GITHUB_REPO_URL;
-  githubLink.hidden = false;
+{
+  const backendLabel = ACTIVE_DATA_BACKEND === "parquet-api" ? "parquet-api" : "json";
+  const extra = ACTIVE_DATA_BACKEND === "parquet-api" && PARQUET_API_URL
+    ? ` · API ${PARQUET_API_URL}`
+    : "";
+  const dataBaseDisplay = el("data-base-url-display");
+  if (dataBaseDisplay) {
+    dataBaseDisplay.textContent = `${DATA_BASE_URL} (backend: ${backendLabel}${extra})`;
+  }
 }
-if (docsLink) {
+const footerDocsLink = el("footerDocsLink");
+const footerApiLink = el("footerApiLink");
+const footerAboutButton = el("footerAboutButton");
+const footerGithubLink = el("footerGithubLink");
+const footerGithubSep = el("footerGithubSep");
+if (typeof GITHUB_REPO_URL === "string" && GITHUB_REPO_URL) {
+  if (githubLink) {
+    githubLink.href = GITHUB_REPO_URL;
+    githubLink.hidden = false;
+  }
+  if (footerGithubLink) {
+    footerGithubLink.href = GITHUB_REPO_URL;
+    footerGithubLink.hidden = false;
+  }
+  if (footerGithubSep) footerGithubSep.hidden = false;
+}
+{
   const docsUrl = typeof DOCUMENTATION_URL === "string" && DOCUMENTATION_URL
     ? DOCUMENTATION_URL
     : "documentation.html";
-  docsLink.href = docsUrl;
-  docsLink.hidden = false;
+  if (docsLink) {
+    docsLink.href = docsUrl;
+    docsLink.hidden = false;
+  }
+  if (footerDocsLink) footerDocsLink.href = docsUrl;
 }
 if (apiLink) {
   apiLink.href = "api.html";
   apiLink.hidden = false;
 }
+if (footerApiLink) footerApiLink.href = "api.html";
 
 // ---------- App state ----------
 let tissuesIndexData = null;
@@ -206,6 +243,26 @@ let pathwayIndexData = null; // full pathway_index.json for the current tissue
 // this map (keyed by the display-facing pathway_name) does that and doubles
 // as the lookup for per-node metadata (collection/source_db) on click.
 let pathwayByName = new Map(); // pathway_name -> index entry
+/** Human-readable label from pathway_index (falls back to systematic pathway_name). */
+function pathwayLabel(pOrName) {
+  if (!pOrName) return "";
+  let entry = null;
+  if (typeof pOrName === "string") {
+    entry = pathwayByName.get(pOrName) || null;
+    if (!entry) return pOrName;
+  } else {
+    entry = pOrName;
+  }
+  if (entry.is_ambiguous && entry.display_name_with_source) return entry.display_name_with_source;
+  if (entry.display_name) return entry.display_name;
+  return entry.pathway_name || "";
+}
+function pathwaySearchText(p) {
+  return [p.pathway_name, p.display_name, p.display_name_with_source]
+    .filter(Boolean)
+    .join("\n")
+    .toLowerCase();
+}
 let pColumn = null; // e.g. "neg_log10_p_value" or "p_value"
 let fdrColumn = null;
 let pvalueMode = "raw";
@@ -213,6 +270,7 @@ let pvalueMode = "raw";
 let lastQuery = null; // {groupByName, groups: [{id,name,color,pathways:[name,...]}], corrCutOff, fdrCutOff}
 let cachedEdges = null; // unfiltered induced-subgraph edges for the active tissue
 let cachedMaxAbsCorr = 0;
+let cachedMaxJaccard = 0;
 let corrManuallyAdjusted = false;
 let tissueResults = {}; // tissue_id -> {status, edges, neighborNames, failedQueryNames, failedNames, maxAbsCorr, errorMessage}
 let activeTissueId = null;
@@ -221,18 +279,31 @@ let tissueMenuItems = [];
 let tissueMenuIndex = -1;
 
 let cy = null;
-let networkStyle = "enrichmentmap";
+let showClusterLabels = false;
+let edgeContrastScale = false; // relative color/width scaling for the current view
+let clusterWeightMode = "correlation"; // correlation | jaccard | overlap
+let lastPathwayClustering = null; // shared hierarchical result for network + heatmap
 let fullNodeNames = false;
 let nodeLabelSize = "medium";
 let nodeLabelFont = "sans";
 let dataTable = null;
 let cxChart = null;
 let hiddenGraphNames = new Set();
+let graphNodeEdgesSort = null; // null | "desc" | "asc"
 let graphAddItems = [];
 let graphAddIndex = -1;
 
-const ROUTING_PARAMS = ["data", "dataBase", "base"];
+const ROUTING_PARAMS = ["data", "dataBase", "base", "backend", "background"];
 const MAX_TOTAL_FETCHES = 300;
+const PARQUET_SLICE_TOP_N = 200; // approximate full-slice ranking via API top_n
+let lastQueryTiming = null; // { backend, tissueCount, requests, totalMs, perTissue: [...] }
+
+// Multi-background catalog (expression matrix). Legacy flat HF trees have no
+// catalogs_index.json — Explore synthesizes a single background and unprefixed paths.
+let catalogsIndexData = null;
+let labelsData = null; // { backgrounds: {}, tissues: {} }
+let activeBackgroundId = "";
+let legacyFlatLayout = false;
 const CHIP_PREVIEW = 8;
 const ACROSS_K_DEFAULT = 5;
 const ACROSS_K_MIN = 1;
@@ -392,11 +463,7 @@ function flattenQuerySet() {
 }
 
 function updateRemoveButtonsVisibility() {
-  const hide = groups.length <= 1;
-  for (const g of groups) {
-    const btn = g.rowEl.querySelector(".remove-group-btn");
-    btn.hidden = hide;
-  }
+  // Remove controls live on the grey group tabs; refreshed by renderGroupTabs().
 }
 
 function selectedTissueIds() {
@@ -422,12 +489,20 @@ function orderedTissueIds(ids) {
 
 function tissueSummaryText(ids = selectedTissueIds()) {
   if (ids.length === 0) return "Select tissues";
-  if (ids.length <= 2) return ids.join(", ");
+  if (ids.length <= 2) return ids.map((id) => tissueLabel(id)).join(", ");
   return `${ids.length} tissues`;
 }
 
 function updateTissueSummary() {
-  tissueSummary.textContent = tissueSummaryText();
+  const ids = selectedTissueIds();
+  tissueSummary.textContent = tissueSummaryText(ids);
+  tissueSummary.title =
+    ids.length === 0
+      ? "Select tissues"
+      : ids.map((id) => {
+          const nice = tissueLabel(id);
+          return nice === id ? id : `${nice} (${id})`;
+        }).join(", ");
 }
 
 function setTissueChecks(ids) {
@@ -445,13 +520,13 @@ function renderTissueChips() {
     chip.className = "chip";
     const label = document.createElement("span");
     label.className = "chip-label";
-    label.textContent = id;
+    label.textContent = tissueLabel(id);
     label.title = id;
     chip.appendChild(label);
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "chip-remove";
-    removeBtn.setAttribute("aria-label", `Remove ${id}`);
+    removeBtn.setAttribute("aria-label", `Remove ${tissueLabel(id)}`);
     removeBtn.textContent = "×";
     removeBtn.addEventListener("click", () => {
       removeTissueChip(id);
@@ -496,7 +571,12 @@ function plannedFetchCount() {
   };
 }
 
+function usesParquetApi() {
+  return ACTIVE_DATA_BACKEND === "parquet-api";
+}
+
 function fetchWouldExceedCap() {
+  if (usesParquetApi()) return false;
   const plan = plannedFetchCount();
   return plan.seedCount > 0 && plan.total > MAX_TOTAL_FETCHES;
 }
@@ -505,7 +585,17 @@ function updateFetchCounter() {
   const plan = plannedFetchCount();
   const over = fetchWouldExceedCap();
   const maxTissuesOneSeed = Math.max(1, Math.floor(MAX_TOTAL_FETCHES / Math.max(1, 1 + plan.topN)));
-  if (plan.seedCount === 0) {
+  if (usesParquetApi()) {
+    if (plan.seedCount === 0) {
+      fetchCounterEl.textContent = `Backend parquet-api · ${plan.tissueCount} tissue(s). Add pathways to estimate API calls.`;
+      fetchCounterEl.classList.remove("warn");
+    } else {
+      const apiCalls = plan.tissueCount * (plan.topN > 0 ? 2 : 1);
+      const modeNote = plan.topN > 0 ? "neighbors + induced" : "induced (Top N = 0)";
+      fetchCounterEl.textContent = `Backend parquet-api · ~${apiCalls} batch call(s), ${modeNote} · ${plan.seedCount} seed(s), ${plan.tissueCount} tissue(s). Switch with ?backend=json.`;
+      fetchCounterEl.classList.remove("warn");
+    }
+  } else if (plan.seedCount === 0) {
     if (plan.tissueCount > maxTissuesOneSeed) {
       fetchCounterEl.textContent = `At Top N ${plan.topN}, at most ${maxTissuesOneSeed} tissue(s) fit the ${MAX_TOTAL_FETCHES}-file limit with one pathway. ${plan.tissueCount} selected.`;
       fetchCounterEl.classList.add("warn");
@@ -517,7 +607,7 @@ function updateFetchCounter() {
     fetchCounterEl.textContent = `${plan.seedCount} pathway(s) × ${plan.tissueCount} tissue(s) would fetch ${plan.total} files, above the ${MAX_TOTAL_FETCHES}-file limit. Reduce tissues, pathways, or Top N.`;
     fetchCounterEl.classList.add("warn");
   } else {
-    fetchCounterEl.textContent = `${plan.seedCount} pathway(s) across ${groups.length} group(s) → ${plan.perTissue} file(s) × ${plan.tissueCount} tissue(s) = ${plan.total} (limit ${MAX_TOTAL_FETCHES}).`;
+    fetchCounterEl.textContent = `Backend json · ${plan.seedCount} pathway(s) across ${groups.length} group(s) → ${plan.perTissue} file(s) × ${plan.tissueCount} tissue(s) = ${plan.total} (limit ${MAX_TOTAL_FETCHES}). ?backend=parquet-api to compare.`;
     fetchCounterEl.classList.remove("warn");
   }
   if (!queryBusy) goButton.disabled = over;
@@ -584,9 +674,30 @@ function renderGroupTabs() {
       swatch.style.background = cssColor(g.color);
       btn.appendChild(swatch);
       const label = document.createElement("span");
+      label.className = "group-tab-label";
       label.textContent = `${g.name} (${g.pathways.length})`;
       btn.appendChild(label);
-      btn.addEventListener("click", () => setActiveGroup(g.id));
+      const remove = document.createElement("span");
+      remove.className = "group-tab-remove";
+      remove.setAttribute("role", "button");
+      remove.setAttribute("aria-label", `Remove group ${g.name}`);
+      remove.tabIndex = 0;
+      remove.title = `Remove ${g.name}`;
+      remove.textContent = "×";
+      const onRemove = (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+        removeGroup(g.id);
+      };
+      remove.addEventListener("click", onRemove);
+      remove.addEventListener("keydown", (evt) => {
+        if (evt.key === "Enter" || evt.key === " ") onRemove(evt);
+      });
+      btn.appendChild(remove);
+      btn.addEventListener("click", (evt) => {
+        if (evt.target.closest(".group-tab-remove")) return;
+        setActiveGroup(g.id);
+      });
       groupTabList.appendChild(btn);
     }
   }
@@ -603,7 +714,10 @@ function removeGroup(id) {
   group.rowEl.remove();
   if (activeGroupId === id) activeGroupId = groups[0] ? groups[0].id : null;
   updateRemoveButtonsVisibility();
+  renderGroupTabs();
+  updateSeedsSummary();
   updateFetchCounter();
+  writeUrlState();
 }
 
 function renderChips(group) {
@@ -617,13 +731,13 @@ function renderChips(group) {
     chip.className = "chip";
     const label = document.createElement("span");
     label.className = "chip-label";
-    label.textContent = p.pathway_name;
+    label.textContent = pathwayLabel(p);
     label.title = p.pathway_name;
     chip.appendChild(label);
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "chip-remove";
-    removeBtn.setAttribute("aria-label", `Remove ${p.pathway_name}`);
+    removeBtn.setAttribute("aria-label", `Remove ${pathwayLabel(p)}`);
     removeBtn.textContent = "×";
     removeBtn.addEventListener("click", () => {
       group.pathways = group.pathways.filter((x) => x.pathway_name !== p.pathway_name);
@@ -659,7 +773,6 @@ function addGroupRow(group) {
     <div class="group-row-header">
       <span class="group-swatch" style="background:${cssColor(group.color)}"></span>
       <input type="text" class="group-name-input" value="${escapeHtml(group.name)}" aria-label="Group name">
-      <button type="button" class="remove-group-btn text-btn" aria-label="Remove group">×</button>
     </div>
     <div class="chip-list"></div>
     <div class="combobox">
@@ -667,11 +780,11 @@ function addGroupRow(group) {
       <ul id="menu-${group.id}" class="combobox-menu" role="listbox" hidden></ul>
     </div>
     <div class="group-lookup">
-      <p class="group-lookup-label">Bulk lookup</p>
-      <div class="group-lookup-actions">
-        <button type="button" class="bulk-lookup-btn text-btn">Keywords</button>
-        <button type="button" class="from-genes-btn text-btn">Genes</button>
-      </div>
+      <p class="group-lookup-line">
+        Bulk lookup:
+        <button type="button" class="bulk-lookup-btn text-btn">By Pathway Keywords</button>.
+        <button type="button" class="from-genes-btn text-btn">By Genes</button>
+      </p>
     </div>
   `;
   groupsContainer.appendChild(row);
@@ -683,15 +796,12 @@ function addGroupRow(group) {
     renderGroupTabs();
     updateSeedsSummary();
     if (bulkLookupDialog.open && bulkLookupGroup === group) {
-      bulkLookupTitle.textContent = `Keywords — ${group.name}`;
+      bulkLookupTitle.textContent = `By Pathway Keywords — ${group.name}`;
     }
     if (fromGenesDialog.open && fromGenesGroup === group) {
-      fromGenesTitle.textContent = `Genes — ${group.name}`;
+      fromGenesTitle.textContent = `By Genes — ${group.name}`;
     }
   });
-
-  const removeBtn = row.querySelector(".remove-group-btn");
-  removeBtn.addEventListener("click", () => removeGroup(group.id));
 
   const inputEl = row.querySelector(".group-pathway-input");
   const menuEl = row.querySelector(".combobox-menu");
@@ -729,7 +839,7 @@ let queryBusy = false;
 function setBusy(isBusy) {
   queryBusy = isBusy;
   goButton.disabled = isBusy || fetchWouldExceedCap();
-  goButton.textContent = isBusy ? "…" : "Build network";
+  goButton.textContent = isBusy ? "Building…" : "Build network";
 }
 function showResults(visible) {
   results.hidden = !visible;
@@ -742,18 +852,17 @@ function primaryGroup() {
 }
 
 function setStartMode(mode, writeUrl) {
-  const next = mode === "keywords" || mode === "genes" || mode === "scores" ? mode : "pathways";
+  const next = mode === "genes" || mode === "scores" ? mode : "pathways";
   startMode = next;
   document.querySelectorAll(".landing-tab").forEach((btn) => {
     const on = btn.dataset.start === next;
     btn.setAttribute("aria-selected", on ? "true" : "false");
   });
   if (landingPanelPathways) landingPanelPathways.hidden = next !== "pathways";
-  if (landingPanelKeywords) landingPanelKeywords.hidden = next !== "keywords";
+  if (landingPanelKeywords) landingPanelKeywords.hidden = true;
   if (landingPanelGenes) landingPanelGenes.hidden = next !== "genes";
   if (landingPanelScores) landingPanelScores.hidden = next !== "scores";
-  if (next === "pathways") closeLandingPathwayMenu();
-  if (next === "keywords") renderLandingKeywords();
+  if (next === "pathways") openLandingPathwayMenu();
   updateLandingCollectionHint();
   if (writeUrl) writeUrlState();
 }
@@ -769,16 +878,17 @@ function updateLandingCollectionHint() {
 
 function updateLandingState() {
   if (!landing) return;
-  const seedCount = flattenQuerySet().length;
   const showing = results && !results.hidden;
   landing.hidden = showing;
-  queryForm.hidden = seedCount === 0 && !showing;
+  if (exploreIntro) exploreIntro.hidden = showing;
+  if (exploreHeading) exploreHeading.hidden = showing;
+  if (queryForm) queryForm.hidden = false;
   const mainEl = document.querySelector("main");
-  mainEl.classList.toggle("landing-only", seedCount === 0 && !showing);
+  mainEl.classList.toggle("landing-only", !showing);
   mainEl.classList.toggle("has-results", showing);
   mainEl.classList.remove("query-dock-bottom");
   renderLandingSeedChips();
-  if (!showing && startMode === "keywords") renderLandingKeywords();
+  if (!showing && startMode === "pathways") openLandingPathwayMenu();
   if (!showing && startMode === "genes") syncLandingGeneCheckboxes();
   if (!showing && startMode === "scores") syncLandingScoreCheckboxes();
 }
@@ -796,13 +906,13 @@ function renderLandingSeedChips() {
     chip.className = "chip";
     const label = document.createElement("span");
     label.className = "chip-label";
-    label.textContent = pathway.pathway_name;
+    label.textContent = pathwayLabel(pathway);
     label.title = pathway.pathway_name;
     chip.appendChild(label);
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "chip-remove";
-    removeBtn.setAttribute("aria-label", `Remove ${pathway.pathway_name}`);
+    removeBtn.setAttribute("aria-label", `Remove ${pathwayLabel(pathway)}`);
     removeBtn.textContent = "×";
     removeBtn.addEventListener("click", () => {
       group.pathways = group.pathways.filter((x) => x.pathway_name !== pathway.pathway_name);
@@ -817,6 +927,43 @@ function renderLandingSeedChips() {
   }
 }
 
+function catalogDataPath(path) {
+  const clean = String(path || "").replace(/^\/+/, "");
+  if (legacyFlatLayout || !activeBackgroundId) return clean;
+  if (clean.startsWith(`${activeBackgroundId}/`)) return clean;
+  return `${activeBackgroundId}/${clean}`;
+}
+
+function backgroundLabel(backgroundId) {
+  const id = backgroundId || activeBackgroundId;
+  const entry = labelsData && labelsData.backgrounds && labelsData.backgrounds[id];
+  if (entry && entry.label) return entry.label;
+  if (entry && entry.short_label) return entry.short_label;
+  return id || "default";
+}
+
+function formatTissueIdLabel(tissueId) {
+  const raw = String(tissueId || "");
+  if (!raw) return "";
+  if (raw === "combined") return "Combined (All Tissues)";
+  const leaf = raw.includes("_") ? raw.slice(raw.lastIndexOf("_") + 1) : raw;
+  return (
+    leaf
+      .replace(/-/g, " ")
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replace(/\s+/g, " ")
+      .trim() || raw
+  );
+}
+
+function tissueLabel(tissueId, backgroundId) {
+  const bg = backgroundId || activeBackgroundId;
+  const key = bg ? `${bg}/${tissueId}` : tissueId;
+  const entry = labelsData && labelsData.tissues && (labelsData.tissues[key] || labelsData.tissues[tissueId]);
+  if (entry && entry.label) return entry.label;
+  return formatTissueIdLabel(tissueId);
+}
+
 async function fetchJSON(path, options) {
   const url = `${DATA_BASE_URL}/${path}`;
   let res;
@@ -829,6 +976,10 @@ async function fetchJSON(path, options) {
     throw new Error(`Fetch failed (${res.status} ${res.statusText}): ${url}`);
   }
   return res.json();
+}
+
+async function fetchCatalogJSON(path, options) {
+  return fetchJSON(catalogDataPath(path), options);
 }
 
 function pathwaySliceSlugs(pathwayId) {
@@ -849,12 +1000,211 @@ async function fetchPathwaySlice(tissueId, pathwayId) {
   let lastErr;
   for (const slug of pathwaySliceSlugs(pathwayId)) {
     try {
-      return await fetchJSON(`${tissueId}/pathways/${slug}.json`);
+      return await fetchCatalogJSON(`${tissueId}/pathways/${slug}.json`);
     } catch (err) {
       lastErr = err;
     }
   }
   throw lastErr;
+}
+
+function parquetApiPathwayNames(pathwayName) {
+  const names = [];
+  const add = (s) => {
+    if (s && !names.includes(s)) names.push(s);
+  };
+  add(pathwayName);
+  if (pathwayName && pathwayName.startsWith("Pathway.")) {
+    add(pathwayName.slice("Pathway.".length));
+  } else if (pathwayName) {
+    add(`Pathway.${pathwayName}`);
+  }
+  return names;
+}
+
+/** Prefer the no-prefix form the Space catalog uses. */
+function parquetQueryName(pathwayName) {
+  if (pathwayName && pathwayName.startsWith("Pathway.")) {
+    return pathwayName.slice("Pathway.".length);
+  }
+  return pathwayName;
+}
+
+function resolveCatalogPathwayName(name) {
+  if (!name) return name;
+  if (pathwayByName.has(name)) {
+    const entry = pathwayByName.get(name);
+    return (entry && entry.pathway_name) || name;
+  }
+  for (const alias of parquetApiPathwayNames(name)) {
+    if (pathwayByName.has(alias)) {
+      const entry = pathwayByName.get(alias);
+      return (entry && entry.pathway_name) || alias;
+    }
+  }
+  return name;
+}
+
+async function fetchParquetBatch({ tissueIds, pathways, topN, corr, fdr, induced = false }) {
+  if (!PARQUET_API_URL) {
+    throw new Error("PARQUET_API_URL is not configured in config.js");
+  }
+  const tissues = Array.isArray(tissueIds) ? tissueIds.slice() : [tissueIds];
+  const top = Math.max(0, topN | 0);
+  const body = {
+    tissues,
+    pathways: pathways.map(parquetQueryName).filter(Boolean),
+    top_n: top,
+    corr: Number(corr),
+    fdr: Number(fdr),
+    // Space: induced=true or top_n<=0 → edges among pathways only (no neighbor expansion).
+    induced: Boolean(induced) || top <= 0,
+  };
+  if (!body.pathways.length) {
+    return { source: "parquet", tissues, pathways: [], results: [] };
+  }
+  let res;
+  try {
+    res = await fetch(PARQUET_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (networkErr) {
+    throw new Error(`Network error calling parquet API: ${networkErr.message}`);
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Parquet API failed (${res.status} ${res.statusText}): ${text.slice(0, 240)}`);
+  }
+  const data = await res.json();
+  if (!data || !Array.isArray(data.results)) {
+    throw new Error("Parquet API response missing results[]");
+  }
+  if (
+    data.results.length === 1 &&
+    data.results[0] &&
+    data.results[0].error &&
+    Object.keys(data.results[0]).length <= 3
+  ) {
+    throw new Error(`Parquet API error: ${data.results[0].error}`);
+  }
+  return data;
+}
+
+function readOverlapCoefficient(rec) {
+  if (!rec) return null;
+  const v = Number(rec.overlap_coefficient ?? rec.Overlap_Coefficient ?? rec.overlapCoefficient);
+  return Number.isFinite(v) ? v : null;
+}
+
+function readJaccardIndex(rec) {
+  if (!rec) return null;
+  const v = Number(rec.jaccard_index ?? rec.Jaccard_Index ?? rec.jaccardIndex);
+  return Number.isFinite(v) ? v : null;
+}
+
+function withGeneSetMetrics(edge, rec) {
+  if (!edge) return edge;
+  const oc = readOverlapCoefficient(rec);
+  const ji = readJaccardIndex(rec);
+  if (oc != null && edge.overlap_coefficient == null) edge.overlap_coefficient = oc;
+  if (ji != null && edge.jaccard_index == null) edge.jaccard_index = ji;
+  return edge;
+}
+
+function apiRowToEdgeFields(row) {
+  const edge = {
+    correlation: Number(row.correlation),
+  };
+  if (pColumn && row[pColumn] != null) edge[pColumn] = row[pColumn];
+  else if (row.neg_log10_p_value != null) edge.neg_log10_p_value = row.neg_log10_p_value;
+  else if (row.p_value != null) edge.p_value = row.p_value;
+  if (fdrColumn && row[fdrColumn] != null) edge[fdrColumn] = row[fdrColumn];
+  else if (row.neg_log10_fdr != null) edge.neg_log10_fdr = row.neg_log10_fdr;
+  else if (row.fdr != null) edge.fdr = row.fdr;
+  return withGeneSetMetrics(edge, row);
+}
+
+function partnerFromParquetRow(row, queryPathway) {
+  if (row.partner) return row.partner;
+  const q = queryPathway || row.query_pathway;
+  const a = row.pathway_a;
+  const b = row.pathway_b;
+  if (q && a === q) return b;
+  if (q && b === q) return a;
+  if (b && !a) return b; // json-batch style
+  return b || a || null;
+}
+
+function upsertNeighborhoodEdge(bySeed, fromName, toName, fields) {
+  if (!bySeed.has(fromName) || !toName || fromName === toName) return;
+  if (parquetApiPathwayNames(fromName).includes(toName)) return;
+  const bucket = bySeed.get(fromName);
+  const prev = bucket.get(toName);
+  if (!prev || Math.abs(fields.correlation) > Math.abs(prev.correlation)) {
+    bucket.set(toName, { pathway_b: toName, ...fields });
+  }
+}
+
+/**
+ * Group multi-pathway parquet rows into JSON-slice-style neighborhoods.
+ * Induced API rows are undirected (one row per pair); both endpoints get an
+ * edge when both are in seedNames so seedSlices / Across match JSON.
+ */
+function neighborhoodsFromParquetResults(results, seedNames, tissueId) {
+  const aliasToSeed = new Map();
+  for (const seed of seedNames) {
+    for (const alias of parquetApiPathwayNames(seed)) {
+      aliasToSeed.set(alias, seed);
+      aliasToSeed.set(parquetQueryName(alias), seed);
+    }
+  }
+  const bySeed = new Map(); // seed -> Map(partner -> edge)
+  for (const seed of seedNames) bySeed.set(seed, new Map());
+
+  for (const row of results || []) {
+    if (!row || row.error) continue;
+    if (tissueId && row.tissue && row.tissue !== tissueId) continue;
+    const q = row.query_pathway;
+    let seed = aliasToSeed.get(q) || aliasToSeed.get(parquetQueryName(q));
+    const partnerRaw = partnerFromParquetRow(row, q);
+    const fields = apiRowToEdgeFields(row);
+
+    if (!seed) {
+      const a = resolveCatalogPathwayName(row.pathway_a);
+      const b = resolveCatalogPathwayName(row.pathway_b || partnerRaw);
+      if (bySeed.has(a) && bySeed.has(b)) {
+        upsertNeighborhoodEdge(bySeed, a, b, fields);
+        upsertNeighborhoodEdge(bySeed, b, a, fields);
+        continue;
+      }
+      if (bySeed.has(a) && b) {
+        upsertNeighborhoodEdge(bySeed, a, b, fields);
+        continue;
+      }
+      if (bySeed.has(b) && a) {
+        upsertNeighborhoodEdge(bySeed, b, a, fields);
+        continue;
+      }
+      continue;
+    }
+    if (!partnerRaw) continue;
+    const partner = resolveCatalogPathwayName(partnerRaw);
+    upsertNeighborhoodEdge(bySeed, seed, partner, fields);
+    if (bySeed.has(partner)) {
+      upsertNeighborhoodEdge(bySeed, partner, seed, fields);
+    }
+  }
+
+  const out = new Map();
+  for (const [seed, partners] of bySeed) {
+    out.set(
+      seed,
+      Array.from(partners.values()).sort((a, b) => Math.abs(b.correlation) - Math.abs(a.correlation))
+    );
+  }
+  return out;
 }
 
 function passesFdrCutoff(edge, fdrCutOff) {
@@ -863,6 +1213,19 @@ function passesFdrCutoff(edge, fdrCutOff) {
     return edge[fdrColumn] > -Math.log10(fdrCutOff);
   }
   return edge[fdrColumn] < fdrCutOff;
+}
+
+function readGeneSetCutoff(inputEl, fallback = 0) {
+  const n = parseFloat(inputEl && inputEl.value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+}
+
+function passesGeneSetCutoffs(edge, overlapCut, jaccardCut) {
+  const oc = readOverlapCoefficient(edge);
+  const ji = readJaccardIndex(edge);
+  const overlapOk = overlapCut <= 0 || (oc != null && oc + 1e-12 >= overlapCut);
+  const jaccardOk = jaccardCut <= 0 || (ji != null && ji + 1e-12 >= jaccardCut);
+  return overlapOk && jaccardOk;
 }
 
 // Render-friendly metric display: convert neg_log10 storage back to an
@@ -877,6 +1240,12 @@ function formatMetric(value) {
 }
 function formatCorrelation(value) {
   return typeof value === "number" ? value.toFixed(3) : String(value);
+}
+
+function formatGeneSetMetric(value) {
+  if (value === null || value === undefined || value === "") return "";
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(3) : "";
 }
 
 function floorCorr(value) {
@@ -1010,6 +1379,8 @@ function setHomeLink() {
 // URLSearchParams handles percent-encoding on write/decode on read.
 function writeUrlState() {
   const params = routingParams();
+  if (!legacyFlatLayout && activeBackgroundId) params.set("background", activeBackgroundId);
+  else params.delete("background");
   const seedCount = flattenQuerySet().length;
   if (seedCount === 0) {
     if (startMode && startMode !== "pathways") params.set("start", startMode);
@@ -1029,7 +1400,8 @@ function writeUrlState() {
   }
   params.set("topN", topNInput.value);
   params.set("corr", corrCutoffInput.value);
-  params.set("fdr", pCutoffInput.value);
+  params.set("overlap", overlapCutoffInput ? overlapCutoffInput.value : "0");
+  params.set("jaccard", jaccardCutoffInput ? jaccardCutoffInput.value : "0");
   if (lastQuery) {
     if (isAcrossScope()) params.set("scope", ACROSS_SCOPE_ID);
     params.set("tab", activeTab === "across" ? "heatmap" : activeTab);
@@ -1046,16 +1418,16 @@ function writeUrlState() {
 function applyUrlFields() {
   const params = new URLSearchParams(window.location.search);
   const start = params.get("start");
-  if (start === "keywords" || start === "genes" || start === "scores" || start === "pathways") {
-    setStartMode(start, false);
+  if (start === "genes" || start === "scores" || start === "pathways" || start === "keywords") {
+    setStartMode(start === "keywords" ? "pathways" : start, false);
   }
   if (params.get("collection") && collectionSelect.querySelector(`option[value="${CSS.escape(params.get("collection"))}"]`)) {
     collectionSelect.value = params.get("collection");
   }
   if (params.get("topN")) topNInput.value = params.get("topN");
   if (params.get("corr")) corrCutoffInput.value = params.get("corr");
-  if (params.get("fdr")) pCutoffInput.value = params.get("fdr");
-  else if (params.get("p")) pCutoffInput.value = params.get("p");
+  if (params.get("overlap") && overlapCutoffInput) overlapCutoffInput.value = params.get("overlap");
+  if (params.get("jaccard") && jaccardCutoffInput) jaccardCutoffInput.value = params.get("jaccard");
   const kParam = params.get("acrossK");
   if (kParam != null && kParam !== "") {
     acrossK = clampAcrossK(kParam);
@@ -1072,7 +1444,12 @@ function applyUrlFields() {
   }
   if (tabParam === "across") {
     pendingUrlTab = "heatmap";
-  } else if (tabParam === "network" || tabParam === "table" || tabParam === "heatmap") {
+  } else if (
+    tabParam === "network" ||
+    tabParam === "table" ||
+    tabParam === "heatmap" ||
+    tabParam === "pathways"
+  ) {
     pendingUrlTab = tabParam;
   }
 
@@ -1091,18 +1468,121 @@ function applyUrlFields() {
   updateLandingState();
 }
 
-// ---------- Bootstrap: load tissues, then pathway index ----------
+async function loadLabels(relPath) {
+  const path = relPath || "labels.json";
+  try {
+    labelsData = await fetchJSON(path, { cache: "no-store" });
+  } catch (_) {
+    labelsData = { backgrounds: {}, tissues: {} };
+  }
+}
+
+function parseUrlBackground(catalogs) {
+  const params = new URLSearchParams(window.location.search);
+  const fromUrl = (params.get("background") || "").trim();
+  const ids = (catalogs.backgrounds || []).map((b) => b.background_id);
+  if (fromUrl && ids.includes(fromUrl)) return fromUrl;
+  if (catalogs.default_background && ids.includes(catalogs.default_background)) {
+    return catalogs.default_background;
+  }
+  return ids[0] || "";
+}
+
+async function loadBackground(backgroundId, { preserveTissues = false } = {}) {
+  if (!catalogsIndexData || legacyFlatLayout) {
+    activeBackgroundId = backgroundId || "";
+    return;
+  }
+  const entry = (catalogsIndexData.backgrounds || []).find((b) => b.background_id === backgroundId);
+  if (!entry) throw new Error(`Unknown background '${backgroundId}'`);
+  activeBackgroundId = backgroundId;
+  const tissuesPath = entry.tissues_index || `${backgroundId}/tissues_index.json`;
+  // tissues_index paths inside the file are relative to the background folder;
+  // fetch the index with its catalog-relative path (already includes background/).
+  tissuesIndexData = await fetchJSON(tissuesPath, { cache: "no-store" });
+  if (!tissuesIndexData.tissues || tissuesIndexData.tissues.length === 0) {
+    throw new Error(`No tissues listed for background '${backgroundId}'`);
+  }
+  const nextTissues = preserveTissues
+    ? selectedTissueIds().filter((id) => tissuesIndexData.tissues.some((t) => t.tissue_id === id))
+    : [];
+  const initial = nextTissues.length ? nextTissues : parseUrlTissues();
+  populateTissueList(initial.length ? initial : defaultTissueIds());
+  renderBackgroundSelect();
+  updateTissueSummary();
+}
+
+function renderBackgroundSelect() {
+  const sel = el("backgroundSelect");
+  if (!sel) return;
+  const wrap = el("backgroundField");
+  if (legacyFlatLayout || !catalogsIndexData || !(catalogsIndexData.backgrounds || []).length) {
+    if (wrap) wrap.hidden = true;
+    return;
+  }
+  if (wrap) wrap.hidden = false;
+  const current = sel.value;
+  sel.innerHTML = "";
+  for (const b of catalogsIndexData.backgrounds) {
+    const opt = document.createElement("option");
+    opt.value = b.background_id;
+    opt.textContent = backgroundLabel(b.background_id);
+    sel.appendChild(opt);
+  }
+  sel.value = activeBackgroundId || current || catalogsIndexData.default_background || "";
+}
+
+async function onBackgroundChange() {
+  const sel = el("backgroundSelect");
+  if (!sel || sel.value === activeBackgroundId) return;
+  clearError();
+  setBusy(true);
+  try {
+    await loadBackground(sel.value, { preserveTissues: true });
+    const tissueId = referenceTissueId(selectedTissueIds()) || defaultTissueIds()[0];
+    await loadTissue(tissueId);
+    writeUrlState();
+    updateFetchCounter();
+  } catch (err) {
+    showError(`Could not switch background: ${err.message}`);
+  } finally {
+    setBusy(false);
+  }
+}
+
+// ---------- Bootstrap: load catalogs / tissues, then pathway index ----------
 async function init() {
   try {
-    tissuesIndexData = await fetchJSON("tissues_index.json", { cache: "no-store" });
-  } catch (err) {
-    showError(`Could not load tissues_index.json from ${DATA_BASE_URL}. ${err.message}`);
+    catalogsIndexData = await fetchJSON("catalogs_index.json", { cache: "no-store" });
+    legacyFlatLayout = false;
+    await loadLabels(catalogsIndexData.labels || "labels.json");
+    const bg = parseUrlBackground(catalogsIndexData);
+    await loadBackground(bg);
+  } catch (_) {
+    // Legacy flat dataset (no catalogs_index.json at root).
+    legacyFlatLayout = true;
+    catalogsIndexData = {
+      default_background: "",
+      backgrounds: [{ background_id: "", tissues_index: "tissues_index.json" }],
+      gene_membership: "gene_membership.json",
+      labels: "labels.json",
+    };
+    activeBackgroundId = "";
+    await loadLabels("labels.json");
+    try {
+      tissuesIndexData = await fetchJSON("tissues_index.json", { cache: "no-store" });
+    } catch (err) {
+      showError(`Could not load tissues_index.json from ${DATA_BASE_URL}. ${err.message}`);
+      return;
+    }
+  }
+  if (!tissuesIndexData || !tissuesIndexData.tissues || tissuesIndexData.tissues.length === 0) {
+    showError("No tissues available for the selected background.");
     return;
   }
-  if (!tissuesIndexData.tissues || tissuesIndexData.tissues.length === 0) {
-    showError("tissues_index.json has no tissues.");
-    return;
-  }
+  renderBackgroundSelect();
+  const bgSelect = el("backgroundSelect");
+  if (bgSelect) bgSelect.addEventListener("change", () => { onBackgroundChange(); });
   const initialTissues = parseUrlTissues();
   populateTissueList(initialTissues);
   const initialTissue = referenceTissueId(initialTissues);
@@ -1129,7 +1609,11 @@ function filteredTissues(query) {
   const needle = query.trim().toLowerCase();
   const list = allTissueEntries();
   if (!needle) return list;
-  return list.filter((t) => t.tissue_id.toLowerCase().includes(needle));
+  return list.filter((t) => {
+    const id = t.tissue_id.toLowerCase();
+    const label = tissueLabel(t.tissue_id).toLowerCase();
+    return id.includes(needle) || label.includes(needle);
+  });
 }
 
 function syncTissueMenuCheckboxes() {
@@ -1174,9 +1658,11 @@ function renderTissueMenu() {
     li.setAttribute("role", "option");
     li.dataset.tissue = t.tissue_id;
     const checked = selected.has(t.tissue_id);
+    const label = tissueLabel(t.tissue_id);
     li.innerHTML = `<div class="combo-option"><input type="checkbox" tabindex="-1"${
       checked ? " checked" : ""
-    }><span class="combo-text"><span class="combo-name">${escapeHtml(t.tissue_id)}</span></span></div>`;
+    }><span class="combo-text"><span class="combo-name">${escapeHtml(label)}</span></span></div>`;
+    li.title = t.tissue_id;
     li.addEventListener("mousedown", (evt) => {
       evt.preventDefault();
       toggleTissue(t.tissue_id);
@@ -1247,7 +1733,7 @@ async function loadTissue(tissueId) {
     return;
   }
   try {
-    pathwayIndexData = await fetchJSON(manifestEntry.pathway_index, { cache: "no-store" });
+    pathwayIndexData = await fetchCatalogJSON(manifestEntry.pathway_index, { cache: "no-store" });
   } catch (err) {
     showError(`Could not load pathway_index.json for tissue '${tissueId}'. ${err.message}`);
     return;
@@ -1270,7 +1756,8 @@ async function loadTissue(tissueId) {
   populateCollectionSelect();
   closeAllGroupMenus();
   indexMeta.textContent = "";
-  setStatus(`${pathwayIndexData.pathways.length} pathways loaded for '${tissueId}'.`);
+  setStatus("");
+  if (startMode === "pathways" && landing && !landing.hidden) openLandingPathwayMenu();
 }
 
 const SOURCE_DB_LABELS = {
@@ -1335,6 +1822,8 @@ function findPathwayByName(name) {
   for (const p of pathwayIndexData.pathways) {
     const pname = p.pathway_name.toLowerCase();
     if (aliases.includes(pname)) return p;
+    if (p.display_name && aliases.includes(String(p.display_name).toLowerCase())) return p;
+    if (p.display_name_with_source && aliases.includes(String(p.display_name_with_source).toLowerCase())) return p;
   }
   return null;
 }
@@ -1358,7 +1847,7 @@ function filteredPathways(query, excludeNames) {
   for (const p of pathwayIndexData.pathways || []) {
     if (!pathwayMatchesCollection(p)) continue;
     if (excludeNames.has(p.pathway_name)) continue;
-    if (q && !p.pathway_name.toLowerCase().includes(q)) continue;
+    if (q && !pathwaySearchText(p).includes(q)) continue;
     matches.push(p);
   }
   return matches;
@@ -1374,7 +1863,7 @@ function syncMenuCheckbox(group, name, checked) {
 }
 
 function syncLandingPathwayCheckbox(name, checked) {
-  if (!landingPathwayCb || landingPathwayCb.menuEl.hidden) return;
+  if (!landingPathwayCb) return;
   const li = landingPathwayCb.items.find((item) => item.dataset.name === name);
   if (!li) return;
   const box = li.querySelector("input[type=checkbox]");
@@ -1382,29 +1871,40 @@ function syncLandingPathwayCheckbox(name, checked) {
 }
 
 // ---------- Per-group combobox (generalizes what used to be one global combobox) ----------
-function openPathwayMenu(cb, group) {
+function openPathwayMenu(cb, group, options = {}) {
   if (!pathwayIndexData || !cb) return;
+  const persist = Boolean(options.persist);
+  const limit = persist ? 400 : 80;
   const excluded = namesInOtherGroups(group);
   const selected = new Set(group.pathways.map((p) => p.pathway_name));
   const matches = filteredPathways(cb.inputEl.value, excluded);
+  const shown = matches.slice(0, limit);
   cb.menuEl.innerHTML = "";
   cb.items = [];
   cb.index = -1;
+  if (landingKeywordCount && persist) {
+    landingKeywordCount.textContent =
+      matches.length === 0
+        ? "No matching pathways"
+        : matches.length === 1
+          ? "1 matching pathway"
+          : `${matches.length} matching pathway${matches.length > limit ? ` (showing ${limit})` : "s"}`;
+  }
   if (matches.length === 0) {
     const empty = document.createElement("li");
     empty.className = "combo-empty";
-    empty.textContent = "No matching pathways";
+    empty.textContent = persist ? "No matching pathways. Try a different keyword." : "No matching pathways";
     cb.menuEl.appendChild(empty);
   } else {
     const frag = document.createDocumentFragment();
-    for (const p of matches) {
+    for (const p of shown) {
       const li = document.createElement("li");
       li.setAttribute("role", "option");
       li.dataset.name = p.pathway_name;
       const checked = selected.has(p.pathway_name);
       li.innerHTML = `<div class="combo-option"><input type="checkbox" tabindex="-1"${
         checked ? " checked" : ""
-      }><span class="combo-text"><span class="combo-name">${escapeHtml(p.pathway_name)}</span><span class="combo-meta">${escapeHtml(
+      }><span class="combo-text"><span class="combo-name">${escapeHtml(pathwayLabel(p))}</span><span class="combo-meta">${escapeHtml(
         pathwayMetaLabel(p)
       )}</span></span></div>`;
       li.addEventListener("mousedown", (evt) => {
@@ -1438,7 +1938,7 @@ function closeGroupMenu(group) {
 }
 
 function closeLandingPathwayMenu() {
-  closePathwayMenu(landingPathwayCb);
+  // Landing picker stays open for multi-select; group comboboxes still close.
 }
 
 function closeAllGroupMenus() {
@@ -1447,7 +1947,7 @@ function closeAllGroupMenus() {
 }
 
 function openLandingPathwayMenu() {
-  openPathwayMenu(landingPathwayCb, primaryGroup());
+  openPathwayMenu(landingPathwayCb, primaryGroup(), { persist: true });
 }
 
 function highlightGroupItem(group) {
@@ -1586,7 +2086,7 @@ function bulkFilteredPathways(terms, mode, excludeNames) {
   for (const p of pathwayIndexData.pathways || []) {
     if (!pathwayMatchesCollection(p)) continue;
     if (excludeNames.has(p.pathway_name)) continue;
-    const name = p.pathway_name.toLowerCase();
+    const name = pathwaySearchText(p);
     const hit = mode === "and" ? terms.every((t) => name.includes(t)) : terms.some((t) => name.includes(t));
     if (hit) matches.push(p);
   }
@@ -1614,57 +2114,16 @@ function syncLandingKeywordCheckbox(name, checked) {
 }
 
 function renderLandingKeywords() {
-  if (!landingKeywordList) return;
-  landingKeywordList.innerHTML = "";
-  landingKeywordItems = [];
-  const terms = parseBulkTerms(landingKeywordTerms ? landingKeywordTerms.value : "");
-  if (!pathwayIndexData || terms.length === 0) {
-    if (landingKeywordCount) landingKeywordCount.textContent = "";
-    const empty = document.createElement("li");
-    empty.className = "bulk-lookup-empty";
-    empty.textContent = "Paste one or more terms to search.";
-    landingKeywordList.appendChild(empty);
-    return;
-  }
-  const group = primaryGroup();
-  const selected = new Set(group.pathways.map((p) => p.pathway_name));
-  const matches = bulkFilteredPathways(terms, landingKeywordMode(), namesInOtherGroups(group));
-  const n = matches.length;
-  if (landingKeywordCount) landingKeywordCount.textContent = n === 1 ? "1 matching pathway" : `${n} matching pathways`;
-  if (n === 0) {
-    const empty = document.createElement("li");
-    empty.className = "bulk-lookup-empty";
-    empty.textContent = "No matching pathways";
-    landingKeywordList.appendChild(empty);
-    return;
-  }
-  const frag = document.createDocumentFragment();
-  for (const p of matches) {
-    const li = document.createElement("li");
-    li.setAttribute("role", "option");
-    li.dataset.name = p.pathway_name;
-    const checked = selected.has(p.pathway_name);
-    li.innerHTML = `<div class="combo-option"><input type="checkbox" tabindex="-1"${
-      checked ? " checked" : ""
-    }><span class="combo-text"><span class="combo-name">${escapeHtml(p.pathway_name)}</span><span class="combo-meta">${escapeHtml(
-      pathwayMetaLabel(p)
-    )}</span></span></div>`;
-    li.addEventListener("mousedown", (evt) => {
-      evt.preventDefault();
-      togglePathwayInGroup(group, p.pathway_name);
-      syncLandingKeywordCheckbox(p.pathway_name, groupHasPathway(group, p.pathway_name));
-    });
-    frag.appendChild(li);
-    landingKeywordItems.push(li);
-  }
-  landingKeywordList.appendChild(frag);
+  openLandingPathwayMenu();
 }
 
 function setVisibleLandingKeywordSelection(checked) {
   const group = primaryGroup();
   const other = namesInOtherGroups(group);
-  for (const li of landingKeywordItems) {
+  const items = landingPathwayCb && landingPathwayCb.items ? landingPathwayCb.items : [];
+  for (const li of items) {
     const name = li.dataset.name;
+    if (!name) continue;
     const has = groupHasPathway(group, name);
     if (checked && !has) {
       const entry = pathwayByName.get(name);
@@ -1674,7 +2133,7 @@ function setVisibleLandingKeywordSelection(checked) {
     }
   }
   renderChips(group);
-  renderLandingKeywords();
+  openLandingPathwayMenu();
 }
 
 function renderBulkLookupResults() {
@@ -1708,7 +2167,7 @@ function renderBulkLookupResults() {
     const checked = selected.has(p.pathway_name);
     li.innerHTML = `<div class="combo-option"><input type="checkbox" tabindex="-1"${
       checked ? " checked" : ""
-    }><span class="combo-text"><span class="combo-name">${escapeHtml(p.pathway_name)}</span><span class="combo-meta">${escapeHtml(
+    }><span class="combo-text"><span class="combo-name">${escapeHtml(pathwayLabel(p))}</span><span class="combo-meta">${escapeHtml(
       pathwayMetaLabel(p)
     )}</span></span></div>`;
     li.addEventListener("mousedown", (evt) => {
@@ -1725,7 +2184,7 @@ function openBulkLookup(group) {
   if (!pathwayIndexData) return;
   closeAllGroupMenus();
   bulkLookupGroup = group;
-  bulkLookupTitle.textContent = `Keywords — ${group.name}`;
+  bulkLookupTitle.textContent = `By Pathway Keywords — ${group.name}`;
   bulkLookupTerms.value = "";
   const orRadio = document.querySelector('input[name="bulkLookupMode"][value="or"]');
   if (orRadio) orRadio.checked = true;
@@ -2267,7 +2726,10 @@ function applyInterestNodeClasses() {
 
 function refreshInterestOverlay() {
   updateInterestStatus();
-  if (cachedEdges) renderGraphNodeTable();
+  if (cachedEdges) {
+    if (activeTab === "network") renderGraphNodeTable();
+    if (activeTab === "pathways" && !isAcrossScope()) renderPathwayInfoTable();
+  }
   applyInterestNodeClasses();
 }
 
@@ -2383,6 +2845,65 @@ async function openPathwayGenes(pathwayName) {
     return;
   }
   renderPathwayGenesDialog(pathwayName);
+}
+
+function showNoGenesOfInterestDialog(pathwayName) {
+  genesDialogPathway = pathwayName || "";
+  genesDialogTitle.textContent = "No genes of interest specified";
+  genesDialogMeta.textContent = "";
+  copyPathwayGenesButton.hidden = true;
+  if (copyInterestGenesButton) copyInterestGenesButton.hidden = true;
+  genesDialogList.innerHTML = `<div class="genes-dialog-empty">
+    <p>No genes of interest are specified for this network.</p>
+    <p>To add them: click <strong>Search genes in network</strong> above the graph, paste gene symbols or Entrez IDs, then <strong>Apply</strong>. Pathways that contain those genes get a brown ring, and this link will list the matches in the pathway.</p>
+    <p><button type="button" class="text-btn" id="interestGenesOpenFromDialog">Open gene search panel</button></p>
+  </div>`;
+  genesDialog.showModal();
+  const openBtn = el("interestGenesOpenFromDialog");
+  if (openBtn) {
+    openBtn.addEventListener("click", () => {
+      genesDialog.close();
+      setInterestPanelOpen(true);
+    });
+  }
+}
+
+async function openPathwayInterestGenes(pathwayName) {
+  if (!interestApplied || interestRecognized.length === 0) {
+    showNoGenesOfInterestDialog(pathwayName);
+    return;
+  }
+  genesDialogPathway = pathwayName;
+  genesDialogTitle.textContent = `Genes of interest · ${pathwayName}`;
+  genesDialogMeta.textContent = "Loading…";
+  genesDialogList.innerHTML = "";
+  copyPathwayGenesButton.hidden = true;
+  if (copyInterestGenesButton) copyInterestGenesButton.hidden = true;
+  genesDialog.showModal();
+  try {
+    await ensureGeneMembership();
+  } catch (err) {
+    genesDialogMeta.textContent = `Could not load gene membership. ${err.message}`;
+    return;
+  }
+  const hits = pathwayInterestHits(pathwayName);
+  const total = interestRecognized.length;
+  if (hits.length === 0) {
+    genesDialogMeta.textContent = `0 of ${total} genes of interest in this pathway`;
+    genesDialogList.innerHTML = `<p class="genes-dialog-empty">None of your genes of interest are members of this pathway.</p>`;
+    return;
+  }
+  genesDialogMeta.textContent = `${hits.length} of ${total} genes of interest in this pathway`;
+  if (copyInterestGenesButton) copyInterestGenesButton.hidden = false;
+  const rows = hits
+    .map(
+      (h) =>
+        `<tr class="is-interest"><td>${escapeHtml(h.symbol)}</td><td>${escapeHtml(
+          h.entrez
+        )}</td><td>${escapeHtml(h.description)}</td></tr>`
+    )
+    .join("");
+  genesDialogList.innerHTML = `<table><thead><tr><th>Symbol</th><th>Entrez</th><th>Description</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function renderPathwayGenesDialog(pathwayName) {
@@ -2601,7 +3122,7 @@ function renderFromGenesRows(hits, fallbackNote) {
     tr.dataset.name = hit.name;
     const checked = selected.has(hit.name);
     tr.innerHTML = `<td><input type="checkbox" tabindex="-1"${checked ? " checked" : ""}></td>
-      <td>${escapeHtml(hit.name)}</td>
+      <td title="${escapeHtml(hit.name)}">${escapeHtml(pathwayLabel(hit.name))}</td>
       <td>${hit.size}</td>
       <td>${hit.overlap}</td>
       <td>${Number.isFinite(hit.fold) ? hit.fold.toFixed(1) : ""}</td>
@@ -2689,7 +3210,7 @@ async function openFromGenes(group) {
   if (bulkLookupDialog.open) bulkLookupDialog.close();
   fromGenesGroup = group;
   fromGenesPrefillKey = null;
-  fromGenesTitle.textContent = `Genes — ${group.name}`;
+  fromGenesTitle.textContent = `By Genes — ${group.name}`;
   fromGenesList.value = "";
   fromGenesQCutoff.value = "0.05";
   fromGenesStatus.textContent = "";
@@ -2782,19 +3303,21 @@ function renderLandingGeneRows(hits, fallbackNote) {
   for (const hit of ordered) {
     const tr = document.createElement("tr");
     tr.dataset.name = hit.name;
-    const checked = landingGeneChecked.has(hit.name);
+    const checked = groupHasPathway(primaryGroup(), hit.name);
     tr.innerHTML = `<td><input type="checkbox" tabindex="-1"${checked ? " checked" : ""}></td>
-      <td>${escapeHtml(hit.name)}</td>
+      <td title="${escapeHtml(hit.name)}">${escapeHtml(pathwayLabel(hit.name))}</td>
       <td>${hit.size}</td>
       <td>${hit.overlap}</td>
       <td>${Number.isFinite(hit.fold) ? hit.fold.toFixed(1) : ""}</td>
       <td>${formatQValue(hit.q)}</td>`;
     tr.addEventListener("mousedown", (evt) => {
       evt.preventDefault();
-      if (landingGeneChecked.has(hit.name)) landingGeneChecked.delete(hit.name);
-      else landingGeneChecked.add(hit.name);
+      togglePathwayInGroup(primaryGroup(), hit.name);
+      const on = groupHasPathway(primaryGroup(), hit.name);
+      if (on) landingGeneChecked.add(hit.name);
+      else landingGeneChecked.delete(hit.name);
       const box = tr.querySelector("input[type=checkbox]");
-      if (box) box.checked = landingGeneChecked.has(hit.name);
+      if (box) box.checked = on;
     });
     frag.appendChild(tr);
     landingGeneItems.push(tr);
@@ -2803,9 +3326,13 @@ function renderLandingGeneRows(hits, fallbackNote) {
 }
 
 function syncLandingGeneCheckboxes() {
+  const group = primaryGroup();
   for (const row of landingGeneItems) {
     const box = row.querySelector("input[type=checkbox]");
-    if (box) box.checked = landingGeneChecked.has(row.dataset.name);
+    const on = groupHasPathway(group, row.dataset.name);
+    if (on) landingGeneChecked.add(row.dataset.name);
+    else landingGeneChecked.delete(row.dataset.name);
+    if (box) box.checked = on;
   }
 }
 
@@ -2874,39 +3401,23 @@ async function renderLandingGenes() {
 }
 
 function setVisibleLandingGeneSelection(checked) {
+  const group = primaryGroup();
+  const other = namesInOtherGroups(group);
   for (const row of landingGeneItems) {
     const name = row.dataset.name;
     if (!name) continue;
-    if (checked) landingGeneChecked.add(name);
-    else landingGeneChecked.delete(name);
-  }
-  syncLandingGeneCheckboxes();
-}
-
-function addLandingGeneSelection() {
-  const group = primaryGroup();
-  const other = namesInOtherGroups(group);
-  let added = 0;
-  for (const name of landingGeneChecked) {
-    if (groupHasPathway(group, name) || other.has(name)) continue;
-    const entry = pathwayByName.get(name);
-    if (!entry) continue;
-    group.pathways.push(entry);
-    added += 1;
+    const has = groupHasPathway(group, name);
+    if (checked && !has) {
+      const entry = pathwayByName.get(name);
+      if (entry && !other.has(name)) group.pathways.push(entry);
+      landingGeneChecked.add(name);
+    } else if (!checked && has) {
+      group.pathways = group.pathways.filter((p) => p.pathway_name !== name);
+      landingGeneChecked.delete(name);
+    }
   }
   renderChips(group);
-  return added;
-}
-
-async function buildFromLandingGenes() {
-  addLandingGeneSelection();
-  if (flattenQuerySet().length === 0) {
-    if (landingGenesStatus) {
-      landingGenesStatus.textContent = "Select one or more pathways, then Add and build.";
-    }
-    return;
-  }
-  await onGo();
+  syncLandingGeneCheckboxes();
 }
 
 function landingScoreEmptyRow(message) {
@@ -2976,7 +3487,7 @@ function renderLandingScoreRows(hits, fallbackNote) {
     tr.dataset.name = hit.name;
     const checked = landingScoreChecked.has(hit.name);
     tr.innerHTML = `<td><input type="checkbox" tabindex="-1"${checked ? " checked" : ""}></td>
-      <td>${escapeHtml(hit.name)}</td>
+      <td title="${escapeHtml(hit.name)}">${escapeHtml(pathwayLabel(hit.name))}</td>
       <td>${hit.n1}</td>
       <td>${formatAuc(hit.auc)}</td>
       <td>${formatZ(hit.z)}</td>
@@ -3124,40 +3635,22 @@ async function buildFromGenesDialog() {
 // flattened. Group identity plays no role here, only in rendering (below) -
 // same as the legacy app's up/down split never affected its SQL query, only
 // its frontend coloring.
-async function runExploreQuery(querySet, topN, corrCutOff, fdrCutOff, tissueId) {
+function buildExploreResultFromNeighborhoods({
+  querySet,
+  topN,
+  corrCutOff,
+  fdrCutOff,
+  tissueId,
+  memberEdgesByName,
+  failedQueryNames,
+  fetchNeighborEdges,
+}) {
   const queryNames = new Set(querySet.map((m) => m.name));
-
-  // Stage 1: fetch every query member's own slice, then rank candidates
-  // OUTSIDE the query set by max(abs(correlation)) across whichever members
-  // they're connected to. A single-branch scan over each member's own
-  // (already bidirectional) slice correctly reproduces the legacy SQL's
-  // two-branch UNION...MAX(abs(correlation)) query - see
-  // scripts/prepare_pcxn_dataset.py's docstring on why symmetrization makes
-  // that equivalence hold.
-  const failedQueryNames = [];
-  const memberEdgesByName = new Map(); // name -> edges[] (successful fetches only)
-  const memberFetches = querySet.map((m) =>
-    fetchPathwaySlice(tissueId, m.id)
-      .then((d) => ({ member: m, edges: d.edges }))
-      .catch((err) => ({ member: m, error: err }))
-  );
-  const memberResults = await Promise.all(memberFetches);
-  for (const r of memberResults) {
-    if (r.error) {
-      failedQueryNames.push(r.member.name);
-      continue;
-    }
-    memberEdgesByName.set(r.member.name, r.edges);
-  }
-  if (failedQueryNames.length === querySet.length) {
-    throw new Error(`All ${querySet.length} query pathway fetch(es) failed: ${failedQueryNames.join(", ")}`);
-  }
-
-  const sigByName = new Map(); // pathway_b -> { name, correlation, score }
-  const candidateScore = new Map(); // pathway_b name -> max abs(correlation)
+  const sigByName = new Map();
+  const candidateScore = new Map();
   for (const edges of memberEdgesByName.values()) {
     for (const e of edges) {
-      if (queryNames.has(e.pathway_b)) continue; // exclude other seeds from candidacy
+      if (queryNames.has(e.pathway_b)) continue;
       if (!passesFdrCutoff(e, fdrCutOff)) continue;
       const score = Math.abs(e.correlation);
       const prevSig = sigByName.get(e.pathway_b);
@@ -3189,16 +3682,27 @@ async function runExploreQuery(querySet, topN, corrCutOff, fdrCutOff, tissueId) 
       .map(([name]) => name);
   }
 
-  // Stage 2: induced subgraph among querySet ∪ neighborNames, unfiltered by
-  // the cutoffs (matching the legacy app's spec). Query-query edges among
-  // the seeds themselves appear automatically since both endpoints are
-  // already in `allowedNames` - no special-casing needed.
   const allowedNames = new Set([...queryNames, ...neighborNames]);
   const edgeMap = new Map();
   function addEdge(aName, bName, rec) {
     const key = [aName, bName].sort().join("|");
-    if (!edgeMap.has(key)) {
-      edgeMap.set(key, { pathway_a: aName, pathway_b: bName, correlation: rec.correlation, [pColumn]: rec[pColumn], [fdrColumn]: rec[fdrColumn] });
+    const existing = edgeMap.get(key);
+    if (!existing) {
+      edgeMap.set(
+        key,
+        withGeneSetMetrics(
+          {
+            pathway_a: aName,
+            pathway_b: bName,
+            correlation: rec.correlation,
+            [pColumn]: rec[pColumn],
+            [fdrColumn]: rec[fdrColumn],
+          },
+          rec
+        )
+      );
+    } else {
+      withGeneSetMetrics(existing, rec);
     }
   }
   for (const [memberName, edges] of memberEdgesByName) {
@@ -3207,30 +3711,208 @@ async function runExploreQuery(querySet, topN, corrCutOff, fdrCutOff, tissueId) 
     }
   }
 
-  const failedNames = [];
-  const neighborFetches = neighborNames.map((name) => {
-    const entry = pathwayByName.get(name);
-    if (!entry) return Promise.resolve({ name, error: new Error("not found in pathway_index") });
-    return fetchPathwaySlice(tissueId, entry.pathway_id)
-      .then((d) => ({ name, edges: d.edges }))
-      .catch((err) => ({ name, error: err }));
+  return Promise.resolve(fetchNeighborEdges(neighborNames, allowedNames)).then((neighborPack) => {
+    const failedNames = neighborPack.failedNames || [];
+    for (const r of neighborPack.results || []) {
+      for (const e of r.edges) {
+        if (allowedNames.has(e.pathway_b)) addEdge(r.name, e.pathway_b, e);
+      }
+    }
+    const seedSlices = {};
+    for (const [name, edges] of memberEdgesByName) {
+      seedSlices[name] = edges;
+    }
+    return {
+      edges: Array.from(edgeMap.values()),
+      neighborNames,
+      failedQueryNames,
+      failedNames,
+      threshold,
+      seedSlices,
+      timing: neighborPack.timing || null,
+    };
   });
-  const neighborResults = await Promise.all(neighborFetches);
-  for (const r of neighborResults) {
+}
+
+async function runExploreQueryFromJson(querySet, topN, corrCutOff, fdrCutOff, tissueId) {
+  const t0 = performance.now();
+  let requests = 0;
+  const failedQueryNames = [];
+  const memberEdgesByName = new Map();
+  const memberFetches = querySet.map((m) => {
+    requests += 1;
+    return fetchPathwaySlice(tissueId, m.id)
+      .then((d) => ({ member: m, edges: d.edges }))
+      .catch((err) => ({ member: m, error: err }));
+  });
+  const memberResults = await Promise.all(memberFetches);
+  for (const r of memberResults) {
     if (r.error) {
-      failedNames.push(r.name);
+      failedQueryNames.push(r.member.name);
       continue;
     }
-    for (const e of r.edges) {
-      if (allowedNames.has(e.pathway_b)) addEdge(r.name, e.pathway_b, e);
-    }
+    memberEdgesByName.set(r.member.name, r.edges);
+  }
+  if (failedQueryNames.length === querySet.length) {
+    throw new Error(`All ${querySet.length} query pathway fetch(es) failed: ${failedQueryNames.join(", ")}`);
   }
 
-  const seedSlices = {};
-  for (const [name, edges] of memberEdgesByName) {
-    seedSlices[name] = edges;
+  const result = await buildExploreResultFromNeighborhoods({
+    querySet,
+    topN,
+    corrCutOff,
+    fdrCutOff,
+    tissueId,
+    memberEdgesByName,
+    failedQueryNames,
+    fetchNeighborEdges: async (neighborNames) => {
+      const failedNames = [];
+      const neighborFetches = neighborNames.map((name) => {
+        const entry = pathwayByName.get(name);
+        if (!entry) return Promise.resolve({ name, error: new Error("not found in pathway_index") });
+        requests += 1;
+        return fetchPathwaySlice(tissueId, entry.pathway_id)
+          .then((d) => ({ name, edges: d.edges }))
+          .catch((err) => ({ name, error: err }));
+      });
+      const neighborResults = await Promise.all(neighborFetches);
+      const results = [];
+      for (const r of neighborResults) {
+        if (r.error) {
+          failedNames.push(r.name);
+          continue;
+        }
+        results.push(r);
+      }
+      return { results, failedNames };
+    },
+  });
+  result.timing = {
+    backend: "json",
+    tissueId,
+    requests,
+    ms: Math.round(performance.now() - t0),
+  };
+  return result;
+}
+
+async function runExploreQueryFromParquet(querySet, topN, corrCutOff, fdrCutOff, tissueId) {
+  const t0 = performance.now();
+  let requests = 0;
+  const seedNames = querySet.map((m) => m.name);
+  const failedQueryNames = [];
+  const memberEdgesByName = new Map();
+
+  // Top N = 0 → Space induced mode: all edges among seeds (same as JSON full
+  // slices filtered to the query set). Use open corr/fdr so client sliders match JSON.
+  if (topN <= 0) {
+    requests += 1;
+    const induced = await fetchParquetBatch({
+      tissueIds: [tissueId],
+      pathways: seedNames,
+      topN: 0,
+      corr: 0,
+      fdr: 1,
+      induced: true,
+    });
+    const neighborhoods = neighborhoodsFromParquetResults(induced.results, seedNames, tissueId);
+    for (const m of querySet) {
+      memberEdgesByName.set(m.name, neighborhoods.get(m.name) || []);
+    }
+    if (seedNames.every((n) => !(neighborhoods.get(n) || []).length) && !(induced.results || []).length) {
+      throw new Error(`Parquet induced lookup returned no edges for ${tissueId}`);
+    }
+    const result = await buildExploreResultFromNeighborhoods({
+      querySet,
+      topN: 0,
+      corrCutOff,
+      fdrCutOff,
+      tissueId,
+      memberEdgesByName,
+      failedQueryNames,
+      fetchNeighborEdges: async () => ({ results: [], failedNames: [] }),
+    });
+    result.timing = {
+      backend: "parquet-api",
+      mode: "induced",
+      tissueId,
+      requests,
+      ms: Math.round(performance.now() - t0),
+    };
+    return result;
   }
-  return { edges: Array.from(edgeMap.values()), neighborNames, failedQueryNames, failedNames, threshold, seedSlices };
+
+  // Top N > 0: neighbor lookup for ranking, then induced among seeds ∪ neighbors.
+  const stage1TopN = Math.max(topN, PARQUET_SLICE_TOP_N);
+  requests += 1;
+  const stage1 = await fetchParquetBatch({
+    tissueIds: [tissueId],
+    pathways: seedNames,
+    topN: stage1TopN,
+    corr: 0,
+    fdr: fdrCutOff,
+    induced: false,
+  });
+  const neighborhoods = neighborhoodsFromParquetResults(stage1.results, seedNames, tissueId);
+  for (const m of querySet) {
+    memberEdgesByName.set(m.name, neighborhoods.get(m.name) || []);
+  }
+  if (seedNames.every((n) => !(neighborhoods.get(n) || []).length) && !(stage1.results || []).length) {
+    throw new Error(`Parquet lookup returned no edges for ${tissueId} (${seedNames.join(", ")})`);
+  }
+
+  const result = await buildExploreResultFromNeighborhoods({
+    querySet,
+    topN,
+    corrCutOff,
+    fdrCutOff,
+    tissueId,
+    memberEdgesByName,
+    failedQueryNames,
+    fetchNeighborEdges: async (neighborNames, allowedNames) => {
+      if (!neighborNames.length) return { results: [], failedNames: [] };
+      // Induced among the full allowed set (seeds + neighbors) for JSON stage-2 parity.
+      const allowed = Array.from(allowedNames);
+      requests += 1;
+      try {
+        const stage2 = await fetchParquetBatch({
+          tissueIds: [tissueId],
+          pathways: allowed,
+          topN: 0,
+          corr: 0,
+          fdr: 1,
+          induced: true,
+        });
+        const byNode = neighborhoodsFromParquetResults(stage2.results, allowed, tissueId);
+        // Include seeds too so weak seed–seed edges missing from stage-1 top_n appear.
+        return {
+          results: allowed.map((name) => ({ name, edges: byNode.get(name) || [] })),
+          failedNames: [],
+        };
+      } catch (err) {
+        return {
+          results: [],
+          failedNames: neighborNames.slice(),
+          error: err,
+        };
+      }
+    },
+  });
+  result.timing = {
+    backend: "parquet-api",
+    mode: "neighbors",
+    tissueId,
+    requests,
+    ms: Math.round(performance.now() - t0),
+  };
+  return result;
+}
+
+async function runExploreQuery(querySet, topN, corrCutOff, fdrCutOff, tissueId) {
+  if (usesParquetApi()) {
+    return runExploreQueryFromParquet(querySet, topN, corrCutOff, fdrCutOff, tissueId);
+  }
+  return runExploreQueryFromJson(querySet, topN, corrCutOff, fdrCutOff, tissueId);
 }
 
 function buildGroupByNameMap() {
@@ -3244,10 +3926,19 @@ function buildGroupByNameMap() {
   return map;
 }
 
+function formatQueryTimingSummary(timing) {
+  if (!timing) return "";
+  const backend = timing.backend || ACTIVE_DATA_BACKEND;
+  const ms = timing.totalMs != null ? `${timing.totalMs} ms` : "";
+  const req = timing.requests != null ? `${timing.requests} request(s)` : "";
+  const parts = [backend, ms, req].filter(Boolean);
+  return parts.length ? ` · ${parts.join(", ")}` : "";
+}
+
 function renderResultMeta(selectedCount, groupCount, neighborCount, edgeCount) {
   resultMeta.hidden = false;
   copyLinkButton.hidden = false;
-  resultMeta.textContent = `${selectedCount} pathway(s) across ${groupCount} group(s) + ${neighborCount} neighbor(s), ${edgeCount} edges`;
+  resultMeta.textContent = `${selectedCount} pathway(s) across ${groupCount} group(s) + ${neighborCount} neighbor(s), ${edgeCount} edges${formatQueryTimingSummary(lastQueryTiming)}`;
 }
 
 function networkLegendItems() {
@@ -3306,16 +3997,36 @@ function renderLegend() {
   legendEl.innerHTML = `<ul class="legend-list">${items.join("")}</ul>${extra}`;
 }
 
+async function removeTissueFromNetwork(tissueId) {
+  const current = selectedTissueIds();
+  if (!current.includes(tissueId)) return;
+  if (current.length <= 1) {
+    showError("Keep at least one tissue in the network.");
+    return;
+  }
+  setTissueChecks(current.filter((id) => id !== tissueId));
+  await onTissueChange();
+  await onGo();
+}
+
 function renderTissueTabs(tissueIds) {
   tissueTabList.innerHTML = "";
   tissueTabList.hidden = tissueIds.length === 0;
+  const canRemove = tissueIds.length > 1;
   for (const id of tissueIds) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tab tissue-tab";
     btn.setAttribute("role", "tab");
     btn.dataset.tissue = id;
-    btn.textContent = id;
+    const nice = tissueLabel(id);
+    btn.title = nice === id ? id : `${nice} (${id})`;
+
+    const label = document.createElement("span");
+    label.className = "tissue-tab-label";
+    label.textContent = nice;
+    btn.appendChild(label);
+
     const cache = tissueResults[id];
     if (cache && cache.status === "error") {
       btn.classList.add("is-error");
@@ -3323,7 +4034,31 @@ function renderTissueTabs(tissueIds) {
     } else if (cache && (cache.failedQueryNames.length || cache.failedNames.length)) {
       btn.title = "Some files failed to load for this tissue";
     }
-    btn.addEventListener("click", () => setActiveTissue(id));
+
+    if (canRemove) {
+      const remove = document.createElement("span");
+      remove.className = "tissue-tab-remove";
+      remove.setAttribute("role", "button");
+      remove.setAttribute("aria-label", `Remove ${tissueLabel(id)}`);
+      remove.tabIndex = 0;
+      remove.title = `Remove ${tissueLabel(id)} and rebuild the network`;
+      remove.textContent = "×";
+      const onRemove = (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+        removeTissueFromNetwork(id);
+      };
+      remove.addEventListener("click", onRemove);
+      remove.addEventListener("keydown", (evt) => {
+        if (evt.key === "Enter" || evt.key === " ") onRemove(evt);
+      });
+      btn.appendChild(remove);
+    }
+
+    btn.addEventListener("click", (evt) => {
+      if (evt.target.closest(".tissue-tab-remove")) return;
+      setActiveTissue(id);
+    });
     tissueTabList.appendChild(btn);
   }
   if (tissueIds.length >= 2) {
@@ -3364,10 +4099,15 @@ function syncTissueTabSelection() {
 function updateViewTabsForScope() {
   const tableTab = el("tab-table");
   const heatmapTab = el("tab-heatmap");
+  const pathwaysTab = el("tab-pathways");
   const across = isAcrossScope();
   if (tableTab) {
     tableTab.hidden = across;
     if (across && activeTab === "table") activeTab = "network";
+  }
+  if (pathwaysTab) {
+    pathwaysTab.hidden = across;
+    if (across && activeTab === "pathways") activeTab = "network";
   }
   if (heatmapTab) {
     heatmapTab.textContent = across ? "Heatmap" : "Network Heatmap";
@@ -3448,16 +4188,20 @@ function upsertAcrossPair(byPair, tissueId, pathwayA, pathwayB, rec) {
     };
     byPair.set(key, entry);
   }
-  entry.byTissue[tissueId] = {
-    correlation: rec.correlation,
-    [pColumn]: rec[pColumn],
-    [fdrColumn]: rec[fdrColumn],
-  };
+  entry.byTissue[tissueId] = withGeneSetMetrics(
+    {
+      correlation: rec.correlation,
+      [pColumn]: rec[pColumn],
+      [fdrColumn]: rec[fdrColumn],
+    },
+    rec
+  );
+  withGeneSetMetrics(entry, rec);
 }
 
 function buildAcrossOverlayEdges() {
   const ids = lastQuery && Array.isArray(lastQuery.tissueIds) ? lastQuery.tissueIds : [];
-  const fdrCutOff = parseFloat(pSlider.value) || 1;
+  const fdrCutOff = INTERNAL_FDR_CUTOFF;
   const queryNames = queryMemberNames();
   const nodeSet = new Set(queryNames);
   for (const tissueId of ids) {
@@ -3519,28 +4263,45 @@ function buildAcrossOverlayEdges() {
     const signFlip = hasPos && hasNeg;
     // Keep edges that pass |r| in at least one tissue, or FDR-significant sign flips.
     if (!passesCorrSomewhere && !signFlip) continue;
-    edges.push({
-      pathway_a: rec.pathway_a,
-      pathway_b: rec.pathway_b,
-      correlation: best ? best.correlation : 0,
-      [pColumn]: best ? best[pColumn] : null,
-      [fdrColumn]: best ? best[fdrColumn] : null,
-      signFlip,
-      tissueCount: tissueIds.length,
-      byTissue: rec.byTissue,
-    });
+    edges.push(
+      withGeneSetMetrics(
+        {
+          pathway_a: rec.pathway_a,
+          pathway_b: rec.pathway_b,
+          correlation: best ? best.correlation : 0,
+          [pColumn]: best ? best[pColumn] : null,
+          [fdrColumn]: best ? best[fdrColumn] : null,
+          signFlip,
+          tissueCount: tissueIds.length,
+          byTissue: rec.byTissue,
+        },
+        best || rec
+      )
+    );
   }
   edges.sort((a, b) => Number(b.signFlip) - Number(a.signFlip) || Math.abs(b.correlation) - Math.abs(a.correlation));
   return edges;
 }
 
+function updateEdgeScaleCaches(edges) {
+  let maxAbs = 0;
+  let maxJ = 0;
+  for (const e of edges || []) {
+    const abs = Math.abs(Number(e.correlation));
+    if (Number.isFinite(abs) && abs > maxAbs) maxAbs = abs;
+    const j = Number(e.jaccard_index);
+    if (Number.isFinite(j) && j > maxJ) maxJ = j;
+  }
+  cachedMaxAbsCorr = maxAbs;
+  cachedMaxJaccard = maxJ;
+}
+
 function applyAcrossScope() {
   const edges = buildAcrossOverlayEdges();
   cachedEdges = edges;
-  cachedMaxAbsCorr = edges.reduce((m, e) => Math.max(m, Math.abs(e.correlation)), 0);
+  updateEdgeScaleCaches(edges);
   if (lastQuery) {
     corrSlider.max = Math.max(1, cachedMaxAbsCorr, lastQuery.corrCutOff);
-    pSlider.max = Math.max(0.05, lastQuery.fdrCutOff);
   }
   hideThresholdBanner();
   const flipN = edges.filter((e) => e.signFlip).length;
@@ -3582,7 +4343,7 @@ function applyTissueCache(tissueId) {
   const cache = tissueResults[tissueId];
   if (!cache || cache.status === "error") {
     cachedEdges = [];
-    cachedMaxAbsCorr = 0;
+    updateEdgeScaleCaches([]);
     resultMeta.hidden = false;
     copyLinkButton.hidden = false;
     resultMeta.textContent = cache && cache.errorMessage ? cache.errorMessage : `No results for ${tissueId}`;
@@ -3593,10 +4354,9 @@ function applyTissueCache(tissueId) {
     return;
   }
   cachedEdges = cache.edges;
-  cachedMaxAbsCorr = cache.maxAbsCorr;
+  updateEdgeScaleCaches(cache.edges);
   if (lastQuery) {
     corrSlider.max = Math.max(1, cachedMaxAbsCorr, lastQuery.corrCutOff, cache.effectiveCorr || 0);
-    pSlider.max = Math.max(0.05, lastQuery.fdrCutOff);
   }
   applyThresholdUi(cache);
   renderResultMeta(
@@ -3651,11 +4411,13 @@ async function onGo() {
   }
   const topN = Math.max(0, parseInt(topNInput.value, 10) || 0);
   const corrCutOff = parseFloat(corrCutoffInput.value) || 0;
-  const fdrCutOff = parseFloat(pCutoffInput.value) || 1;
+  const overlapCutOff = readGeneSetCutoff(overlapCutoffInput, 0);
+  const jaccardCutOff = readGeneSetCutoff(jaccardCutoffInput, 0);
+  const fdrCutOff = INTERNAL_FDR_CUTOFF;
 
   const perTissue = querySet.length + topN;
   const totalFetches = perTissue * tissueIds.length;
-  if (totalFetches > MAX_TOTAL_FETCHES) {
+  if (!usesParquetApi() && totalFetches > MAX_TOTAL_FETCHES) {
     showError(
       `This query would fetch ${totalFetches} files (${tissueIds.length} tissue(s) × (${querySet.length} selected pathway(s) + topN ${topN})), above the ${MAX_TOTAL_FETCHES}-file limit. Reduce the number of tissues, selected pathways, or topN.`
     );
@@ -3664,13 +4426,29 @@ async function onGo() {
 
   corrManuallyAdjusted = false;
   hideThresholdBanner();
-  setStatus(tissueIds.length === 1 ? "Querying…" : `Querying ${tissueIds.join(", ")}…`);
+  lastQueryTiming = null;
+  const backendLabel = usesParquetApi() ? "parquet-api" : "json";
+  let tissuesDone = 0;
+  const reportQueryProgress = (tissueId, phase) => {
+    const tissueBit = tissueIds.length > 1 ? ` · ${tissuesDone}/${tissueIds.length} tissues` : "";
+    const label = tissueLabel(tissueId);
+    setStatus(`${phase} ${label}${tissueBit} (${backendLabel})…`);
+  };
+  setStatus(
+    tissueIds.length === 1
+      ? `Starting query via ${backendLabel}…`
+      : `Starting query for ${tissueIds.length} tissues via ${backendLabel}…`
+  );
   setBusy(true);
+  const queryStartedAt = performance.now();
   try {
     const settled = await Promise.all(
       tissueIds.map(async (tissueId) => {
         try {
+          reportQueryProgress(tissueId, "Querying");
           const result = await runExploreQuery(querySet, topN, corrCutOff, fdrCutOff, tissueId);
+          tissuesDone += 1;
+          reportQueryProgress(tissueId, "Loaded");
           const threshold = result.threshold || defaultThresholdMeta(corrCutOff);
           return {
             tissueId,
@@ -3688,8 +4466,11 @@ async function onGo() {
             corrInclusive: threshold.inclusive,
             thresholdMessage: threshold.message,
             thresholdKind: threshold.kind,
+            timing: result.timing || null,
           };
         } catch (err) {
+          tissuesDone += 1;
+          reportQueryProgress(tissueId, "Failed");
           return {
             tissueId,
             status: "error",
@@ -3706,10 +4487,25 @@ async function onGo() {
             corrInclusive: false,
             thresholdMessage: "",
             thresholdKind: "ok",
+            timing: null,
           };
         }
       })
     );
+
+    const perTissueTiming = settled.map((item) => item.timing).filter(Boolean);
+    lastQueryTiming = {
+      backend: backendLabel,
+      tissueCount: tissueIds.length,
+      requests: perTissueTiming.reduce((n, t) => n + (t.requests || 0), 0),
+      totalMs: Math.round(performance.now() - queryStartedAt),
+      perTissue: perTissueTiming,
+    };
+    try {
+      console.info("[pcxn] query timing", lastQueryTiming);
+    } catch (_) {
+      /* ignore */
+    }
 
     tissueResults = {};
     const warnings = [];
@@ -3742,18 +4538,20 @@ async function onGo() {
       })),
       corrCutOff,
       fdrCutOff,
+      overlapCutOff,
+      jaccardCutOff,
       selectedCount: querySet.length,
       groupCount: groups.length,
       tissueIds,
     };
 
-    // Sliders default to the old app's ranges (corr 0-1, FDR 0.001-0.05); widen
-    // them if this query's own cutoffs fall outside that, so .value isn't
-    // silently clamped to a stricter cutoff than what was actually queried.
+    // Sliders default to 0–1; widen |r| if this query's cutoffs fall outside that.
     const firstCache = tissueResults[firstOk];
     corrSlider.max = Math.max(1, firstCache.maxAbsCorr, corrCutOff, firstCache.effectiveCorr || 0);
-    pSlider.max = Math.max(0.05, fdrCutOff);
-    pSlider.value = fdrCutOff;
+    if (overlapSlider) overlapSlider.value = String(overlapCutOff);
+    if (jaccardSlider) jaccardSlider.value = String(jaccardCutOff);
+    if (overlapCutoffInput) overlapCutoffInput.value = String(overlapCutOff);
+    if (jaccardCutoffInput) jaccardCutoffInput.value = String(jaccardCutOff);
     updateSliderLabels();
     liveFilters.hidden = false;
     showResults(true);
@@ -3767,7 +4565,10 @@ async function onGo() {
     if (nextTab === "table" && pendingAcrossScope) nextTab = "network";
     const wantAcross = pendingAcrossScope && tissueIds.length >= 2 && acrossViewAvailable();
     pendingAcrossScope = false;
-    activeTab = nextTab === "table" || nextTab === "heatmap" || nextTab === "network" ? nextTab : "network";
+    activeTab =
+      nextTab === "table" || nextTab === "heatmap" || nextTab === "network" || nextTab === "pathways"
+        ? nextTab
+        : "network";
     if (wantAcross) {
       activeTissueId = ACROSS_SCOPE_ID;
       syncTissueTabSelection();
@@ -3794,7 +4595,7 @@ async function onReset() {
   closeSeedsPanel();
   clearInterestState();
   setInterestPanelOpen(false);
-  setNetworkStyle("enrichmentmap", false);
+  setClusterLabelsVisible(false, false);
   setFullNodeNames(false);
   setNodeLabelSize("medium");
   setNodeLabelFont("sans");
@@ -3803,7 +4604,10 @@ async function onReset() {
   collectionSelect.value = "";
   topNInput.value = 10;
   corrCutoffInput.value = 0.5;
-  pCutoffInput.value = 0.05;
+  if (overlapCutoffInput) overlapCutoffInput.value = "0";
+  if (jaccardCutoffInput) jaccardCutoffInput.value = "0";
+  if (overlapSlider) overlapSlider.value = "0";
+  if (jaccardSlider) jaccardSlider.value = "0";
   updateLandingCollectionHint();
   lastQuery = null;
   corrManuallyAdjusted = false;
@@ -3811,7 +4615,8 @@ async function onReset() {
   hiddenGraphNames = new Set();
   closeGraphAddMenu();
   cachedEdges = null;
-  cachedMaxAbsCorr = 0;
+  updateEdgeScaleCaches([]);
+  lastPathwayClustering = null;
   tissueResults = {};
   activeTissueId = null;
   tissueTabList.innerHTML = "";
@@ -3943,6 +4748,7 @@ function loadExample(spec, collection, groupName) {
   writeUrlState();
   if (groups.length > 1) openSeedsPanel();
   else closeSeedsPanel();
+  onGo();
 }
 
 async function copyShareLink() {
@@ -3961,33 +4767,83 @@ async function copyShareLink() {
 
 // ---------- Live re-filter sliders (no new fetch, matches old app) ----------
 function updateSliderLabels() {
-  corrSliderValue.textContent = Number(corrSlider.value).toFixed(2);
-  pSliderValue.textContent = Number(pSlider.value).toFixed(3);
+  if (corrSliderValue) corrSliderValue.textContent = Number(corrSlider.value).toFixed(2);
+  if (overlapSliderValue) {
+    overlapSliderValue.textContent = Number(overlapSlider ? overlapSlider.value : 0).toFixed(2);
+  }
+  if (jaccardSliderValue) {
+    jaccardSliderValue.textContent = Number(jaccardSlider ? jaccardSlider.value : 0).toFixed(2);
+  }
 }
+function refreshNetworkFilterView() {
+  const visible = currentlyVisibleEdges();
+  if (activeTab === "network" && isCyLive()) {
+    try {
+      syncNetworkElements(visible);
+      renderGraphNodeTable();
+      renderLegend();
+      return;
+    } catch (err) {
+      console.error("Incremental network update failed:", err);
+    }
+  }
+  if (activeTab === "pathways" && !isAcrossScope()) {
+    try {
+      renderPathwayInfoTable();
+      renderLegend();
+      return;
+    } catch (err) {
+      console.error("Pathway table update failed:", err);
+    }
+  }
+  if (cachedEdges || acrossViewAvailable()) renderAll();
+}
+
 function onSliderChange() {
   corrManuallyAdjusted = true;
   corrCutoffInput.value = corrSlider.value;
+  if (overlapCutoffInput && overlapSlider) overlapCutoffInput.value = overlapSlider.value;
+  if (jaccardCutoffInput && jaccardSlider) jaccardCutoffInput.value = jaccardSlider.value;
   updateSliderLabels();
   writeUrlState();
   if (isAcrossScope()) {
     applyAcrossScope();
     return;
   }
-  if (cachedEdges || acrossViewAvailable()) renderAll();
+  refreshNetworkFilterView();
+}
+
+function onGeneSetCutoffInputChange() {
+  if (overlapSlider && overlapCutoffInput) {
+    overlapSlider.value = String(readGeneSetCutoff(overlapCutoffInput, 0));
+  }
+  if (jaccardSlider && jaccardCutoffInput) {
+    jaccardSlider.value = String(readGeneSetCutoff(jaccardCutoffInput, 0));
+  }
+  updateSliderLabels();
+  writeUrlState();
+  if (isAcrossScope()) {
+    applyAcrossScope();
+    return;
+  }
+  refreshNetworkFilterView();
 }
 
 // ---------- Rendering ----------
 function sliderPassingEdges() {
   if (!cachedEdges) return [];
-  if (isAcrossScope()) return cachedEdges;
+  const overlapCutOff = readGeneSetCutoff(overlapSlider || overlapCutoffInput, 0);
+  const jaccardCutOff = readGeneSetCutoff(jaccardSlider || jaccardCutoffInput, 0);
+  if (isAcrossScope()) {
+    return cachedEdges.filter((e) => passesGeneSetCutoffs(e, overlapCutOff, jaccardCutOff));
+  }
   const corrCutOff = parseFloat(corrSlider.value);
-  const fdrCutOff = parseFloat(pSlider.value);
   const cache = activeTissueCache();
   const inclusive = Boolean(cache && cache.corrInclusive && !corrManuallyAdjusted);
   return cachedEdges.filter((e) => {
     const abs = Math.abs(e.correlation);
     const corrOk = inclusive ? abs + 1e-12 >= corrCutOff : abs > corrCutOff;
-    return corrOk && passesFdrCutoff(e, fdrCutOff);
+    return corrOk && passesGeneSetCutoffs(e, overlapCutOff, jaccardCutOff);
   });
 }
 
@@ -4089,6 +4945,8 @@ function connectionsFor(name) {
       role: info.role,
       color: info.color,
       correlation: e.correlation,
+      overlap_coefficient: e.overlap_coefficient,
+      jaccard_index: e.jaccard_index,
       p: e[pColumn],
       fdr: e[fdrColumn],
     });
@@ -4102,7 +4960,7 @@ let linksDialogPathway = "";
 function openPathwayLinks(pathwayName) {
   linksDialogPathway = pathwayName;
   const rows = connectionsFor(pathwayName);
-  linksDialogTitle.textContent = pathwayName;
+  linksDialogTitle.textContent = pathwayLabel(pathwayName);
   if (rows.length === 0) {
     linksDialogMeta.textContent = "No connections in the current view.";
     linksDialogList.innerHTML = `<p class="genes-dialog-empty">This pathway has no edges after the current cutoffs and hidden nodes.</p>`;
@@ -4113,15 +4971,17 @@ function openPathwayLinks(pathwayName) {
     const body = rows
       .map(
         (link) => `<tr>
-          <td>${escapeHtml(link.name)}</td>
+          <td title="${escapeHtml(link.name)}">${escapeHtml(pathwayLabel(link.name))}</td>
           <td><span class="graph-swatch" style="background:${cssColor(link.color, NEIGHBOR_COLOR)}"></span>${escapeHtml(link.role)}</td>
           <td class="num">${formatCorrelation(link.correlation)}</td>
+          <td class="num">${formatGeneSetMetric(link.overlap_coefficient)}</td>
+          <td class="num">${formatGeneSetMetric(link.jaccard_index)}</td>
           <td class="num">${formatMetric(link.p)}</td>
           <td class="num">${formatMetric(link.fdr)}</td>
         </tr>`
       )
       .join("");
-    linksDialogList.innerHTML = `<table><thead><tr><th>Pathway</th><th>Role</th><th>Correlation</th><th>p-value</th><th>FDR</th></tr></thead><tbody>${body}</tbody></table>`;
+    linksDialogList.innerHTML = `<table><thead><tr><th>Pathway</th><th>Role</th><th>Correlation</th><th>Overlap</th><th>Jaccard</th><th>p-value</th><th>FDR</th></tr></thead><tbody>${body}</tbody></table>`;
   }
   linksDialog.showModal();
 }
@@ -4195,7 +5055,8 @@ function buildOverlapScatterPoints(seedName, edges) {
     const partner = e.pathway_b;
     if (!partner || partner === seedName) continue;
     const otherSet = geneSets.get(partner) || pathwayGeneKeySet(partner);
-    const overlap = overlapCoefficient(seedSet, otherSet);
+    const stored = readOverlapCoefficient(e);
+    const overlap = stored != null ? stored : overlapCoefficient(seedSet, otherSet);
     const r = Number(e.correlation);
     if (!Number.isFinite(r)) continue;
     points.push({
@@ -4203,32 +5064,25 @@ function buildOverlapScatterPoints(seedName, edges) {
       label: acrossShortName(partner),
       overlap,
       r,
+      jaccard: readJaccardIndex(e),
       seedSize: seedSet.size,
       otherSize: otherSet.size,
+      overlapSource: stored != null ? "stored" : "computed",
     });
   }
   return { points, seedSize: seedSet.size };
 }
 
-function pickOverlapHighlights(points) {
-  const noOverlapStrong = points
-    .filter((p) => p.overlap <= 0.02 && p.r >= 0.35)
-    .sort((a, b) => b.r - a.r)
-    .slice(0, 4)
-    .map((p) => ({ ...p, kind: "coactivity" }));
-  const heavyOverlapFlat = points
-    .filter((p) => p.overlap >= 0.45 && Math.abs(p.r) <= 0.08)
-    .sort((a, b) => b.overlap - a.overlap || Math.abs(a.r) - Math.abs(b.r))
-    .slice(0, 3)
-    .map((p) => ({ ...p, kind: "overlap" }));
-  const used = new Set(noOverlapStrong.map((p) => p.name));
-  for (const p of heavyOverlapFlat) {
-    if (!used.has(p.name)) {
-      noOverlapStrong.push(p);
-      used.add(p.name);
-    }
-  }
-  return noOverlapStrong;
+function pickOverlapHighlights(points, seedName) {
+  const linked = new Set((connectionsFor(seedName) || []).map((row) => row.name));
+  if (!linked.size) return [];
+  const hits = points
+    .filter((p) => linked.has(p.name))
+    .map((p) => ({ ...p, kind: "linked" }))
+    .sort((a, b) => Math.abs(b.r) - Math.abs(a.r));
+  // Label the strongest links; keep marking all linked points below.
+  const labelCap = 12;
+  return hits.map((p, i) => ({ ...p, labelPoint: i < labelCap }));
 }
 
 function fitOverlapLabel(ctx, text, maxWidth) {
@@ -4256,10 +5110,14 @@ function renderOverlapScatter(canvas, seedName, tissueId, points, highlights) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // Compact plot frame; wide side gutters keep callout names on-canvas.
-  const pad = { left: 210, right: 210, top: 70, bottom: 70 };
+  // Axis gutters only — pathway callouts stay inside the plot frame.
+  const pad = { left: 72, right: 24, top: 58, bottom: 48 };
   const plotW = cssW - pad.left - pad.right;
   const plotH = cssH - pad.top - pad.bottom;
+  const plotLeft = pad.left;
+  const plotRight = pad.left + plotW;
+  const plotTop = pad.top;
+  const plotBottom = pad.top + plotH;
   let minR = 0;
   let maxR = 0;
   for (const p of points) {
@@ -4272,10 +5130,10 @@ function renderOverlapScatter(canvas, seedName, tissueId, points, highlights) {
   const xMax = 1;
 
   function xOf(overlap) {
-    return pad.left + (Math.max(0, Math.min(1, overlap)) / xMax) * plotW;
+    return plotLeft + (Math.max(0, Math.min(1, overlap)) / xMax) * plotW;
   }
   function yOf(r) {
-    return pad.top + ((maxR - r) / (maxR - minR || 1)) * plotH;
+    return plotTop + ((maxR - r) / (maxR - minR || 1)) * plotH;
   }
 
   ctx.fillStyle = "#fff";
@@ -4285,21 +5143,25 @@ function renderOverlapScatter(canvas, seedName, tissueId, points, highlights) {
   ctx.fillStyle = "#111";
   ctx.font = "bold 14px Arial, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Shared genes do not predict co-activity: ${shortSeed}`, 16, 22);
+  ctx.fillText(
+    fitOverlapLabel(ctx, `Overlap vs co-activity: ${shortSeed}`, cssW - 32),
+    16,
+    22
+  );
   ctx.font = "12px Arial, sans-serif";
   ctx.fillStyle = "#444";
-  ctx.fillText("Partners with strong co-activity often share none of its genes", 16, 40);
+  ctx.fillText("Highlighted points are partners linked in the current network graph", 16, 40);
 
   ctx.strokeStyle = "#bbb";
   ctx.lineWidth = 1;
-  ctx.strokeRect(pad.left + 0.5, pad.top + 0.5, plotW - 1, plotH - 1);
+  ctx.strokeRect(plotLeft + 0.5, plotTop + 0.5, plotW - 1, plotH - 1);
 
   const zeroY = yOf(0);
-  if (zeroY >= pad.top && zeroY <= pad.top + plotH) {
+  if (zeroY >= plotTop && zeroY <= plotBottom) {
     ctx.strokeStyle = "#888";
     ctx.beginPath();
-    ctx.moveTo(pad.left, zeroY);
-    ctx.lineTo(pad.left + plotW, zeroY);
+    ctx.moveTo(plotLeft, zeroY);
+    ctx.lineTo(plotRight, zeroY);
     ctx.stroke();
   }
 
@@ -4311,11 +5173,11 @@ function renderOverlapScatter(canvas, seedName, tissueId, points, highlights) {
     const x = xOf(v);
     ctx.strokeStyle = "#ddd";
     ctx.beginPath();
-    ctx.moveTo(x, pad.top);
-    ctx.lineTo(x, pad.top + plotH);
+    ctx.moveTo(x, plotTop);
+    ctx.lineTo(x, plotBottom);
     ctx.stroke();
     ctx.fillStyle = "#444";
-    ctx.fillText(v.toFixed(1), x, pad.top + plotH + 18);
+    ctx.fillText(v.toFixed(1), x, plotBottom + 18);
   }
   ctx.textAlign = "right";
   const yTicks = 5;
@@ -4324,23 +5186,28 @@ function renderOverlapScatter(canvas, seedName, tissueId, points, highlights) {
     const y = yOf(r);
     ctx.strokeStyle = "#ddd";
     ctx.beginPath();
-    ctx.moveTo(pad.left, y);
-    ctx.lineTo(pad.left + plotW, y);
+    ctx.moveTo(plotLeft, y);
+    ctx.lineTo(plotRight, y);
     ctx.stroke();
     ctx.fillStyle = "#444";
-    ctx.fillText(r.toFixed(2), pad.left - 8, y + 3);
+    ctx.fillText(r.toFixed(2), plotLeft - 8, y + 3);
   }
 
   ctx.save();
-  ctx.translate(28, pad.top + plotH / 2);
+  ctx.translate(16, plotTop + plotH / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
   ctx.fillStyle = "#222";
   ctx.font = "12px Arial, sans-serif";
-  ctx.fillText(`pathway co-activity r with ${shortSeed}`, 0, 0);
+  ctx.fillText(
+    fitOverlapLabel(ctx, `pathway co-activity r with ${shortSeed}`, plotH - 20),
+    0,
+    0
+  );
   ctx.restore();
   ctx.textAlign = "center";
-  ctx.fillText("gene overlap with the seed (overlap coefficient)", pad.left + plotW / 2, cssH - 14);
+  ctx.font = "12px Arial, sans-serif";
+  ctx.fillText("gene overlap with the seed (stored overlap coefficient)", plotLeft + plotW / 2, cssH - 12);
 
   for (const p of points) {
     const x = xOf(p.overlap);
@@ -4355,83 +5222,86 @@ function renderOverlapScatter(canvas, seedName, tissueId, points, highlights) {
   for (const p of hi) {
     const x = xOf(p.overlap);
     const y = yOf(p.r);
-    if (p.kind === "coactivity") {
-      ctx.strokeStyle = "#c0392b";
-      ctx.fillStyle = "rgba(192,57,43,0.15)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(x, y, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      ctx.strokeStyle = "#2471a3";
-      ctx.fillStyle = "rgba(36,113,163,0.15)";
-      ctx.lineWidth = 1.5;
-      const s = 5;
-      ctx.fillRect(x - s, y - s, s * 2, s * 2);
-      ctx.strokeRect(x - s, y - s, s * 2, s * 2);
-    }
+    ctx.strokeStyle = "#0f766e";
+    ctx.fillStyle = "rgba(15,118,110,0.2)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   ctx.font = "11px Arial, sans-serif";
-  const leftMax = pad.left - 18;
-  const rightMax = cssW - pad.left - plotW - 18;
-  const usedYs = { left: [], right: [] };
-  function placeY(side, preferred) {
-    const band = usedYs[side];
-    let y = Math.max(pad.top + 10, Math.min(pad.top + plotH - 10, preferred));
-    let guard = 0;
-    while (guard < 20 && band.some((yy) => Math.abs(yy - y) < 14)) {
-      y += preferred <= pad.top + plotH / 2 ? 14 : -14;
-      y = Math.max(pad.top + 10, Math.min(pad.top + plotH - 10, y));
-      guard += 1;
-    }
-    band.push(y);
-    return y;
+  const innerPad = 8;
+  const usedBoxes = [];
+  function overlapsBox(box) {
+    return usedBoxes.some(
+      (b) =>
+        box.x < b.x + b.w &&
+        box.x + box.w > b.x &&
+        box.y < b.y + b.h &&
+        box.y + box.h > b.y
+    );
   }
 
-  hi.forEach((p) => {
+  hi.filter((p) => p.labelPoint !== false).forEach((p) => {
     const x = xOf(p.overlap);
     const y = yOf(p.r);
-    const toRight = p.kind === "overlap" || p.overlap > 0.35;
-    const maxW = toRight ? rightMax : leftMax;
-    const label = fitOverlapLabel(
-      ctx,
-      `${p.label} (${p.r >= 0 ? "+" : ""}${p.r.toFixed(2)})`,
-      maxW
-    );
-    const ly = placeY(toRight ? "right" : "left", y);
-    const lx = toRight ? pad.left + plotW + 12 : pad.left - 12;
-    const elbowX = toRight ? pad.left + plotW + 4 : pad.left - 4;
-    ctx.strokeStyle = "#666";
+    const full = `${p.label} (${p.r >= 0 ? "+" : ""}${p.r.toFixed(2)})`;
+    const roomRight = plotRight - innerPad - (x + 10);
+    const roomLeft = x - 10 - (plotLeft + innerPad);
+    const toRight = roomRight >= 90 || roomRight >= roomLeft;
+    const maxW = Math.max(48, toRight ? roomRight : roomLeft);
+    const label = fitOverlapLabel(ctx, full, maxW);
+    const textW = ctx.measureText(label).width;
+    const boxH = 14;
+    const boxW = textW + 8;
+    let ly = Math.max(plotTop + innerPad + 10, Math.min(plotBottom - innerPad - 4, y));
+    let lx = toRight ? x + 10 : x - 10 - textW;
+    lx = Math.max(plotLeft + innerPad, Math.min(plotRight - innerPad - textW, lx));
+
+    let guard = 0;
+    while (guard < 24) {
+      const box = { x: lx - 2, y: ly - 10, w: boxW, h: boxH };
+      if (!overlapsBox(box)) {
+        usedBoxes.push(box);
+        break;
+      }
+      ly += y <= plotTop + plotH / 2 ? 13 : -13;
+      ly = Math.max(plotTop + innerPad + 10, Math.min(plotBottom - innerPad - 4, ly));
+      guard += 1;
+    }
+
+    ctx.strokeStyle = "rgba(15,95,89,0.45)";
     ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(elbowX, ly);
-    ctx.lineTo(lx, ly);
+    ctx.lineTo(toRight ? lx - 2 : lx + textW + 2, ly - 3);
     ctx.stroke();
-    ctx.fillStyle = p.kind === "coactivity" ? "#922b21" : "#1a5276";
-    ctx.textAlign = toRight ? "left" : "right";
-    ctx.fillText(label, lx, ly + 3);
+
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillRect(lx - 2, ly - 10, boxW, boxH);
+    ctx.fillStyle = "#0f5f59";
+    ctx.textAlign = "left";
+    ctx.fillText(label, lx, ly);
   });
 
-  const legendX = pad.left + 10;
-  const legendY = pad.top + plotH - 54;
+  const legendX = plotLeft + 10;
+  const legendY = plotBottom - 28;
   ctx.fillStyle = "rgba(255,255,255,0.94)";
-  ctx.fillRect(legendX - 6, legendY - 6, 208, 50);
+  ctx.fillRect(legendX - 6, legendY - 6, 168, 28);
   ctx.strokeStyle = "#ccc";
-  ctx.strokeRect(legendX - 6, legendY - 6, 208, 50);
-  ctx.strokeStyle = "#c0392b";
+  ctx.strokeRect(legendX - 6, legendY - 6, 168, 28);
+  ctx.strokeStyle = "#0f766e";
+  ctx.fillStyle = "rgba(15,118,110,0.2)";
   ctx.beginPath();
-  ctx.arc(legendX + 8, legendY + 10, 5, 0, Math.PI * 2);
+  ctx.arc(legendX + 8, legendY + 8, 5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.stroke();
   ctx.fillStyle = "#333";
   ctx.textAlign = "left";
   ctx.font = "10px Arial, sans-serif";
-  ctx.fillText("strong co-activity, no shared genes", legendX + 18, legendY + 13);
-  ctx.strokeStyle = "#2471a3";
-  ctx.strokeRect(legendX + 3, legendY + 26, 10, 10);
-  ctx.fillText("heavy gene overlap, no co-activity", legendX + 18, legendY + 35);
+  ctx.fillText("linked in this graph", legendX + 18, legendY + 11);
 }
 
 async function openOverlapScatter(pathwayName) {
@@ -4439,7 +5309,7 @@ async function openOverlapScatter(pathwayName) {
   overlapDialogPathway = pathwayName;
   const tissueId = overlapPlotTissueId();
   overlapDialogTitle.textContent = pathwayName;
-  overlapDialogMeta.textContent = "Loading gene membership and pathway slice…";
+  overlapDialogMeta.textContent = "Loading pathway slice…";
   const ctx = overlapCanvas.getContext("2d");
   if (ctx) {
     overlapCanvas.width = 900;
@@ -4453,8 +5323,12 @@ async function openOverlapScatter(pathwayName) {
     return;
   }
   try {
-    await ensureGeneMembership();
-    pathwayGeneSetsCache = null;
+    try {
+      await ensureGeneMembership();
+      pathwayGeneSetsCache = null;
+    } catch {
+      // Membership is only a fallback when an edge lacks stored overlap.
+    }
     const edges = await loadPathwayPartnerEdges(pathwayName, tissueId);
     const { points, seedSize } = buildOverlapScatterPoints(pathwayName, edges);
     if (!points.length) {
@@ -4462,11 +5336,14 @@ async function openOverlapScatter(pathwayName) {
       lastOverlapPlot = null;
       return;
     }
-    const highlights = pickOverlapHighlights(points);
+    const highlights = pickOverlapHighlights(points, pathwayName);
     renderOverlapScatter(overlapCanvas, pathwayName, tissueId, points, highlights);
     lastOverlapPlot = { pathwayName, tissueId, points, highlights };
     const zeroOverlap = points.filter((p) => p.overlap <= 0.02).length;
-    overlapDialogMeta.textContent = `${tissueId} · seed ${seedSize} genes · ${points.length.toLocaleString()} partners · ${zeroOverlap.toLocaleString()} with overlap ≤ 0.02`;
+    const storedN = points.filter((p) => p.overlapSource === "stored").length;
+    const seedBit = seedSize ? ` · seed ${seedSize} genes` : "";
+    const linkedBit = ` · ${highlights.length.toLocaleString()} linked in graph`;
+    overlapDialogMeta.textContent = `${tissueId}${seedBit} · ${points.length.toLocaleString()} partners · ${storedN.toLocaleString()} with stored overlap · ${zeroOverlap.toLocaleString()} with overlap ≤ 0.02${linkedBit}`;
   } catch (err) {
     lastOverlapPlot = null;
     overlapDialogMeta.textContent = `Could not build the plot. ${err.message}`;
@@ -4515,7 +5392,7 @@ function copyConnections(name, button) {
 function setGraphNodeHidden(name, hidden) {
   if (hidden) hiddenGraphNames.add(name);
   else hiddenGraphNames.delete(name);
-  renderAll();
+  refreshNetworkFilterView();
 }
 
 function edgePairKey(a, b) {
@@ -4549,7 +5426,7 @@ function openGraphAddMenu() {
       li.setAttribute("role", "option");
       li.dataset.name = p.pathway_name;
       li.innerHTML = `<div class="combo-option"><span class="combo-text"><span class="combo-name">${escapeHtml(
-        p.pathway_name
+        pathwayLabel(p)
       )}</span><span class="combo-meta">${escapeHtml(pathwayMetaLabel(p))}</span></span></div>`;
       li.addEventListener("mousedown", (evt) => {
         evt.preventDefault();
@@ -4593,19 +5470,24 @@ async function addPathwayToGraph(entry) {
       const key = edgePairKey(name, rec.pathway_b);
       if (existing.has(key)) continue;
       existing.add(key);
-      cache.edges.push({
-        pathway_a: name,
-        pathway_b: rec.pathway_b,
-        correlation: rec.correlation,
-        [pColumn]: rec[pColumn],
-        [fdrColumn]: rec[fdrColumn],
-      });
+      cache.edges.push(
+        withGeneSetMetrics(
+          {
+            pathway_a: name,
+            pathway_b: rec.pathway_b,
+            correlation: rec.correlation,
+            [pColumn]: rec[pColumn],
+            [fdrColumn]: rec[fdrColumn],
+          },
+          rec
+        )
+      );
     }
     cache.extraNames = cache.extraNames || [];
     if (!cache.extraNames.includes(name)) cache.extraNames.push(name);
     cache.maxAbsCorr = cache.edges.reduce((m, e) => Math.max(m, Math.abs(e.correlation)), 0);
     cachedEdges = cache.edges;
-    cachedMaxAbsCorr = cache.maxAbsCorr;
+    updateEdgeScaleCaches(cache.edges);
     graphAddInput.value = "";
     closeGraphAddMenu();
     renderAll();
@@ -4621,13 +5503,47 @@ function submitGraphAddFromInput() {
   const visible = new Set(graphRosterEntries().filter((row) => !row.hidden).map((row) => row.name));
   const matches = filteredPathways(graphAddInput.value, visible);
   const typed = graphAddInput.value.trim().toLowerCase();
-  const exact = matches.find((p) => p.pathway_name.toLowerCase() === typed);
+  const exact = matches.find(
+    (p) =>
+      p.pathway_name.toLowerCase() === typed ||
+      (p.display_name && String(p.display_name).toLowerCase() === typed) ||
+      (p.display_name_with_source && String(p.display_name_with_source).toLowerCase() === typed)
+  );
   const pick = exact || (graphAddItems[graphAddIndex] && resolveExamplePathway(graphAddItems[graphAddIndex].dataset.name)) || matches[0];
   if (pick) addPathwayToGraph(pick);
 }
 
+function updateGraphEdgesSortButton() {
+  const btn = el("graphSortEdgesBtn");
+  if (!btn) return;
+  const ind = btn.querySelector(".sort-ind");
+  if (!graphNodeEdgesSort) {
+    btn.setAttribute("aria-sort", "none");
+    if (ind) ind.textContent = "";
+    return;
+  }
+  btn.setAttribute("aria-sort", graphNodeEdgesSort === "asc" ? "ascending" : "descending");
+  if (ind) ind.textContent = graphNodeEdgesSort === "asc" ? "↑" : "↓";
+}
+
+function toggleGraphEdgesSort() {
+  if (graphNodeEdgesSort === null) graphNodeEdgesSort = "desc";
+  else if (graphNodeEdgesSort === "desc") graphNodeEdgesSort = "asc";
+  else graphNodeEdgesSort = null;
+  renderGraphNodeTable();
+}
+
 function renderGraphNodeTable() {
   const rows = graphRosterEntries();
+  if (graphNodeEdgesSort) {
+    const dir = graphNodeEdgesSort === "asc" ? 1 : -1;
+    rows.sort((a, b) => {
+      const da = degreeIfShown(a.name);
+      const db = degreeIfShown(b.name);
+      return (da - db) * dir || a.name.localeCompare(b.name);
+    });
+  }
+  updateGraphEdgesSortButton();
   const hiddenCount = rows.filter((row) => row.hidden).length;
   graphNodeMeta.textContent = rows.length
     ? `${rows.length - hiddenCount} of ${rows.length} shown`
@@ -4639,34 +5555,39 @@ function renderGraphNodeTable() {
     if (row.hidden) tr.classList.add("is-hidden");
     const id = `graph-node-${i}`;
     const hits = interestApplied ? pathwayInterestHits(row.name) : [];
-    const myGenes = interestApplied
-      ? hits.length
-        ? `${hits.length}/${interestRecognized.length}`
-        : "0"
-      : "—";
-    const myGenesClass = hits.length ? "graph-my-genes has-hits" : "graph-my-genes";
-    const scoreRec = pathwayScoreRecord(row.name);
-    const aucText = scoreRec ? formatAuc(scoreRec.auc) : "—";
+    const interestLabel = interestApplied
+      ? `Genes of Interest (${hits.length}/${interestRecognized.length})`
+      : "Genes of Interest";
+    const interestClass = hits.length
+      ? "genes-view-btn graph-interest-genes has-hits"
+      : "genes-view-btn graph-interest-genes";
     tr.dataset.pathway = row.name;
     tr.innerHTML = `<td><input id="${id}" type="checkbox"${row.hidden ? "" : " checked"} aria-label="Show ${escapeHtml(
-      row.name
+      pathwayLabel(row.name)
     )} in graph"></td>
-      <td class="graph-name"><button type="button" class="pathway-link graph-select-btn">${escapeHtml(
+      <td class="graph-name"><button type="button" class="pathway-link graph-select-btn" title="${escapeHtml(
         row.name
-      )}</button></td>
-      <td class="graph-role"><span class="graph-swatch" style="background:${cssColor(row.color, NEIGHBOR_COLOR)}"></span>${escapeHtml(row.role)}${
-        row.collection ? ` · ${escapeHtml(row.collection)}` : ""
-      }</td>
+      )}">${escapeHtml(pathwayLabel(row.name))}</button></td>
+      <td class="graph-role"><span class="graph-swatch" style="background:${cssColor(row.color, NEIGHBOR_COLOR)}" title="${escapeHtml(row.role)}" aria-label="${escapeHtml(row.role)}"></span></td>
       <td class="graph-edges">${connectionsFor(row.name).length}</td>
-      <td><button type="button" class="genes-view-btn">View</button></td>
-      <td class="${myGenesClass}">${myGenes}</td>
-      <td class="graph-edges">${aucText}</td>
-      <td><button type="button" class="links-view-btn">View</button></td>
-      <td><button type="button" class="overlap-view-btn">View</button></td>`;
+      <td class="graph-details">
+        <button type="button" class="genes-view-btn">Pathway Genes</button>
+        <span class="graph-details-sep" aria-hidden="true">·</span>
+        <button type="button" class="${interestClass}">${escapeHtml(interestLabel)}</button>
+        <span class="graph-details-sep" aria-hidden="true">·</span>
+        <button type="button" class="links-view-btn">Linked Pathways</button>
+        <span class="graph-details-sep" aria-hidden="true">·</span>
+        <button type="button" class="overlap-view-btn">Overlap vs r plot</button>
+      </td>`;
     const box = tr.querySelector("input");
     box.addEventListener("change", () => setGraphNodeHidden(row.name, !box.checked));
     tr.querySelector(".graph-select-btn").addEventListener("click", () => selectNetworkNodeByName(row.name));
-    tr.querySelector(".genes-view-btn").addEventListener("click", () => openPathwayGenes(row.name));
+    tr.querySelector(".genes-view-btn:not(.graph-interest-genes)").addEventListener("click", () =>
+      openPathwayGenes(row.name)
+    );
+    tr.querySelector(".graph-interest-genes").addEventListener("click", () =>
+      openPathwayInterestGenes(row.name)
+    );
     tr.querySelector(".links-view-btn").addEventListener("click", () => openPathwayLinks(row.name));
     tr.querySelector(".overlap-view-btn").addEventListener("click", () => openOverlapScatter(row.name));
     graphNodeTableBody.appendChild(tr);
@@ -4688,11 +5609,125 @@ function setActiveTab(tab, rerender = true) {
       activeTab = tab;
     }
   } else {
-    if (isAcrossScope() && tab === "table") tab = "network";
+    if (isAcrossScope() && (tab === "table" || tab === "pathways")) tab = "network";
     activeTab = tab;
   }
   updateViewTabsForScope();
   if (rerender && (cachedEdges || acrossViewAvailable())) renderAll();
+}
+
+function pathwayInfoRows() {
+  return graphRosterEntries()
+    .filter((row) => !row.hidden)
+    .map((row) => {
+      const links = connectionsFor(row.name);
+      const genes = pathwayGeneSymbols(row.name);
+      const interestHits = interestApplied ? pathwayInterestHits(row.name).map((h) => h.symbol) : null;
+      return {
+        name: row.name,
+        role: row.role,
+        color: row.color,
+        edges: links.length,
+        genes,
+        interestHits,
+        links,
+      };
+    });
+}
+
+function renderPathwayInfoTable() {
+  if (!pathwayInfoTable) return;
+  if (pathwayInfoDataTable) {
+    pathwayInfoDataTable.destroy();
+    pathwayInfoDataTable = null;
+  }
+  const tbody = pathwayInfoTable.querySelector("tbody");
+  tbody.innerHTML = "";
+  const rows = pathwayInfoRows();
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    const interestText =
+      row.interestHits == null
+        ? "Not specified"
+        : row.interestHits.length
+          ? row.interestHits.join(", ")
+          : "None in this pathway";
+    const genesText = row.genes.length ? row.genes.join(", ") : "—";
+    const linksText = row.links.length
+      ? row.links
+          .map((link) => `${pathwayLabel(link.name)} (${formatCorrelation(link.correlation)})`)
+          .join(", ")
+      : "—";
+    tr.innerHTML = `<td class="pathway-info-name" title="${escapeHtml(row.name)}">${escapeHtml(
+      pathwayLabel(row.name)
+    )}</td>
+      <td class="pathway-info-role"><span class="graph-swatch" style="background:${cssColor(
+        row.color,
+        NEIGHBOR_COLOR
+      )}"></span>${escapeHtml(row.role)}</td>
+      <td class="pathway-info-edges">${row.edges}</td>
+      <td class="pathway-info-list" title="${escapeHtml(genesText)}">${escapeHtml(genesText)}</td>
+      <td class="pathway-info-list${
+        row.interestHits && row.interestHits.length ? " has-hits" : ""
+      }" title="${escapeHtml(interestText)}">${escapeHtml(interestText)}</td>
+      <td class="pathway-info-list" title="${escapeHtml(linksText)}">${escapeHtml(linksText)}</td>`;
+    tbody.appendChild(tr);
+  }
+  pathwayInfoDataTable = new DataTable("#pathwayInfoTable", {
+    order: [[2, "desc"]],
+    pageLength: 25,
+  });
+  if (!geneMembership) {
+    ensureGeneMembership()
+      .then(() => {
+        if (activeTab === "pathways") renderPathwayInfoTable();
+      })
+      .catch(() => {});
+  }
+}
+
+function exportPathwayInfoCsv() {
+  const rows = pathwayInfoRows();
+  if (!rows.length) {
+    showError("No pathways to export.");
+    return;
+  }
+  const header = [
+    "pathway",
+    "role",
+    "edges",
+    "pathway_genes",
+    "genes_of_interest",
+    "linked_pathways",
+  ];
+  const lines = [
+    header.map(csvField).join(","),
+    ...rows.map((row) => {
+      const interest =
+        row.interestHits == null
+          ? "Not specified"
+          : row.interestHits.length
+            ? row.interestHits.join("; ")
+            : "None in this pathway";
+      const links = row.links
+        .map((link) => `${pathwayLabel(link.name)} (${formatCorrelation(link.correlation)})`)
+        .join("; ");
+      return [
+        pathwayLabel(row.name),
+        row.role,
+        row.edges,
+        row.genes.join("; "),
+        interest,
+        links,
+      ]
+        .map(csvField)
+        .join(",");
+    }),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  downloadHref(url, `pcxn_pathway_table_${Date.now()}.csv`);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function renderAll() {
@@ -4701,6 +5736,7 @@ function renderAll() {
   networkSection.hidden = activeTab !== "network";
   tableSection.hidden = activeTab !== "table" || isAcrossScope();
   heatmapSection.hidden = activeTab !== "heatmap" || isAcrossScope();
+  if (pathwaysSection) pathwaysSection.hidden = activeTab !== "pathways" || isAcrossScope();
   if (acrossSection) acrossSection.hidden = !acrossHeatmap;
 
   const renderErrors = [];
@@ -4725,6 +5761,7 @@ function renderAll() {
   }
   if (activeTab === "table" && !isAcrossScope()) tryRender("Network data table", renderTable);
   if (activeTab === "heatmap" && !isAcrossScope()) tryRender("Network Heatmap", renderHeatmap);
+  if (activeTab === "pathways" && !isAcrossScope()) tryRender("Pathway table", renderPathwayInfoTable);
   if (acrossHeatmap) tryRender("Across tissues", renderAcrossHeatmap);
   tryRender("Legend", renderLegend);
 
@@ -4738,9 +5775,16 @@ function renderAll() {
 }
 
 function edgeColor(correlation) {
-  const ratio = cachedMaxAbsCorr > 0 ? Math.min(1, Math.abs(correlation) / cachedMaxAbsCorr) : 0;
-  const intensity = Math.round(80 + ratio * 175);
-  return correlation >= 0 ? `rgb(${intensity},40,40)` : `rgb(40,40,${intensity})`;
+  const abs = Math.abs(Number(correlation));
+  const ratio = cachedMaxAbsCorr > 0 && Number.isFinite(abs) ? Math.min(1, abs / cachedMaxAbsCorr) : 0;
+  if (!edgeContrastScale) {
+    const intensity = Math.round(80 + ratio * 175);
+    return correlation >= 0 ? `rgb(${intensity},40,40)` : `rgb(40,40,${intensity})`;
+  }
+  // Stretch mid-range |r| so similar edges still separate visually.
+  const t = Math.pow(ratio, 0.55);
+  const intensity = Math.round(50 + t * 205);
+  return correlation >= 0 ? `rgb(${intensity},24,24)` : `rgb(24,24,${intensity})`;
 }
 
 // Query-set members use their group color; everything else is a neighbor.
@@ -4784,16 +5828,12 @@ const NODE_LABEL_PREFIXES = [
   [/^PID_/, "P_"],
 ];
 
-function isEnrichmentMapStyle() {
-  return networkStyle === "enrichmentmap";
-}
-
-function isHubMapStyle() {
-  return networkStyle === "hubmap";
-}
-
 function usesMapNodeStyle() {
-  return isEnrichmentMapStyle() || isHubMapStyle();
+  return true;
+}
+
+function clusterLabelsEnabled() {
+  return showClusterLabels;
 }
 
 function isClusterLabelNode(node) {
@@ -4853,35 +5893,208 @@ function clusterTitle(names) {
     .join(" ");
 }
 
-function applyEnrichmentMapClusterIds(cyInst) {
-  if (!cyInst || cyInst.nodes().length < 3 || cyInst.edges().empty()) return;
-  let clusters = [];
-  try {
-    clusters = cyInst.elements().markovClustering({
-      inflateFactor: 3,
-      attributes: [(edge) => Math.abs(edge.data("correlation")) || 0],
-    });
-  } catch (err) {
-    console.error("Markov clustering failed:", err);
-    return;
+function normalizeClusterWeightMode(value) {
+  if (value === "jaccard" || value === "overlap") return value;
+  return "correlation";
+}
+
+function edgeSimilarityValue(edge, mode = clusterWeightMode) {
+  if (!edge) return 0;
+  if (mode === "jaccard") {
+    const j = Number(edge.jaccard_index);
+    return Number.isFinite(j) ? Math.max(0, Math.min(1, j)) : 0;
   }
-  const nodeCount = cyInst.nodes().filter((n) => !isClusterLabelNode(n)).length;
-  const assigned = new Set();
-  const ranked = Array.from(clusters).sort((a, b) => b.length - a.length);
-  let idx = 0;
-  for (const cluster of ranked) {
-    const members = cluster.nodes().filter((n) => !isClusterLabelNode(n) && !assigned.has(n.id()));
-    if (members.length < 3) continue;
-    if (members.length >= nodeCount) continue;
-    const clusterId = idx;
-    const label = clusterTitle(members.map((n) => n.data("fullName") || n.id())) || `cluster ${idx + 1}`;
-    idx += 1;
-    members.forEach((n) => {
-      assigned.add(n.id());
-      n.data("clusterId", clusterId);
-      n.data("clusterLabel", label);
-    });
+  if (mode === "overlap") {
+    const o = Number(edge.overlap_coefficient);
+    return Number.isFinite(o) ? Math.max(0, Math.min(1, o)) : 0;
   }
+  return Math.min(1, Math.abs(Number(edge.correlation) || 0));
+}
+
+function setClusterWeightMode(mode, rerender = true) {
+  clusterWeightMode = normalizeClusterWeightMode(mode);
+  if (clusterWeightSelect) clusterWeightSelect.value = clusterWeightMode;
+  lastPathwayClustering = null;
+  updateNetworkStyleLegend();
+  if (rerender && (cachedEdges || acrossViewAvailable())) renderAll();
+}
+
+function pathwaySimilarityMatrix(edges, mode = clusterWeightMode) {
+  const labels = Array.from(new Set(edges.flatMap((e) => [e.pathway_a, e.pathway_b]))).sort((a, b) =>
+    String(a).localeCompare(String(b))
+  );
+  const n = labels.length;
+  const index = new Map(labels.map((name, i) => [name, i]));
+  const sim = Array.from({ length: n }, () => Array(n).fill(0));
+  for (let i = 0; i < n; i++) sim[i][i] = 1;
+  for (const e of edges || []) {
+    const i = index.get(e.pathway_a);
+    const j = index.get(e.pathway_b);
+    if (i == null || j == null || i === j) continue;
+    const s = edgeSimilarityValue(e, mode);
+    if (s > sim[i][j]) {
+      sim[i][j] = s;
+      sim[j][i] = s;
+    }
+  }
+  return { labels, sim, index };
+}
+
+function hierarchicalAverageLinkage(sim) {
+  const n = sim.length;
+  if (n === 0) return null;
+  if (n === 1) return { members: [0], height: 0, left: null, right: null };
+
+  const active = [];
+  for (let i = 0; i < n; i++) active.push({ members: [i], height: 0, left: null, right: null });
+
+  function clusterDistance(a, b) {
+    let sum = 0;
+    let count = 0;
+    for (const i of a.members) {
+      for (const j of b.members) {
+        sum += 1 - sim[i][j];
+        count += 1;
+      }
+    }
+    return count ? sum / count : 1;
+  }
+
+  while (active.length > 1) {
+    let bestI = 0;
+    let bestJ = 1;
+    let bestD = Infinity;
+    for (let i = 0; i < active.length; i++) {
+      for (let j = i + 1; j < active.length; j++) {
+        const d = clusterDistance(active[i], active[j]);
+        if (d < bestD) {
+          bestD = d;
+          bestI = i;
+          bestJ = j;
+        }
+      }
+    }
+    const left = active[bestI];
+    const right = active[bestJ];
+    const merged = {
+      members: left.members.concat(right.members),
+      height: bestD,
+      left,
+      right,
+    };
+    if (bestJ > bestI) {
+      active.splice(bestJ, 1);
+      active.splice(bestI, 1);
+    } else {
+      active.splice(bestI, 1);
+      active.splice(bestJ, 1);
+    }
+    active.push(merged);
+  }
+  return active[0];
+}
+
+function dendrogramLeafOrder(node) {
+  if (!node) return [];
+  if (!node.left && !node.right) return node.members.slice();
+  return dendrogramLeafOrder(node.left).concat(dendrogramLeafOrder(node.right));
+}
+
+function collectDendrogramClusters(node, cutHeight) {
+  if (!node) return [];
+  if (!node.left && !node.right) return [node.members.slice()];
+  if (node.height > cutHeight) {
+    return collectDendrogramClusters(node.left, cutHeight).concat(
+      collectDendrogramClusters(node.right, cutHeight)
+    );
+  }
+  return [node.members.slice()];
+}
+
+function walkMergeHeights(node, out) {
+  if (!node || (!node.left && !node.right)) return;
+  if (Number.isFinite(node.height)) out.push(node.height);
+  walkMergeHeights(node.left, out);
+  walkMergeHeights(node.right, out);
+}
+
+function chooseDendrogramCut(root, n) {
+  const heights = [];
+  walkMergeHeights(root, heights);
+  heights.sort((a, b) => a - b);
+  const candidates = new Set([0.3, 0.4, 0.5, 0.6, 0.7, 0.8]);
+  for (let i = 0; i < heights.length; i += Math.max(1, Math.floor(heights.length / 10))) {
+    candidates.add(heights[i]);
+  }
+  if (heights.length) candidates.add(heights[Math.floor(heights.length * 0.55)]);
+
+  let best = { groups: [], cut: 0.5, score: -1 };
+  for (const cut of Array.from(candidates).sort((a, b) => a - b)) {
+    const groups = collectDendrogramClusters(root, cut).filter(
+      (members) => members.length >= 3 && members.length < n
+    );
+    if (!groups.length) continue;
+    const coverage = groups.reduce((sum, g) => sum + g.length, 0);
+    const score = groups.length * 1000 + coverage;
+    if (score > best.score) best = { groups, cut, score };
+  }
+  return best;
+}
+
+function computePathwayClustering(edges, mode = clusterWeightMode) {
+  const { labels, sim } = pathwaySimilarityMatrix(edges || [], mode);
+  const n = labels.length;
+  if (n === 0) {
+    return { mode, labels: [], order: [], assignment: new Map(), clusters: [], cutHeight: null };
+  }
+  const root = hierarchicalAverageLinkage(sim);
+  const orderIdx = dendrogramLeafOrder(root);
+  const order = orderIdx.map((i) => labels[i]);
+  const cut = chooseDendrogramCut(root, n);
+  const assignment = new Map();
+  const clusters = [];
+  const ranked = cut.groups
+    .map((members) => members.map((i) => labels[i]))
+    .sort((a, b) => b.length - a.length || String(a[0]).localeCompare(String(b[0])));
+  ranked.forEach((members, id) => {
+    const label = clusterTitle(members) || `cluster ${id + 1}`;
+    clusters.push({ id, members, label });
+    for (const name of members) assignment.set(name, id);
+  });
+  return {
+    mode,
+    labels,
+    order,
+    assignment,
+    clusters,
+    cutHeight: cut.cut,
+  };
+}
+
+function ensurePathwayClustering(edges) {
+  const list = edges || [];
+  const clustering = computePathwayClustering(list, clusterWeightMode);
+  clustering.edgeCount = list.length;
+  lastPathwayClustering = clustering;
+  return clustering;
+}
+
+function applyEnrichmentMapClusterIds(cyInst, edges) {
+  if (!cyInst || cyInst.nodes().length < 3) return;
+  const clustering = ensurePathwayClustering(edges || currentlyVisibleEdges());
+  cyInst.nodes().forEach((n) => {
+    if (isClusterLabelNode(n)) return;
+    const name = n.data("fullName") || n.id();
+    const clusterId = clustering.assignment.get(name);
+    if (clusterId == null) {
+      n.removeData("clusterId");
+      n.removeData("clusterLabel");
+      return;
+    }
+    const cluster = clustering.clusters.find((c) => c.id === clusterId);
+    n.data("clusterId", clusterId);
+    n.data("clusterLabel", cluster ? cluster.label : `cluster ${clusterId + 1}`);
+  });
 }
 
 function removeHubMapClusterLabels(cyInst) {
@@ -4890,7 +6103,7 @@ function removeHubMapClusterLabels(cyInst) {
 }
 
 function placeHubMapClusterLabels(cyInst) {
-  if (!cyInst || !isHubMapStyle()) return;
+  if (!cyInst || !clusterLabelsEnabled()) return;
   removeHubMapClusterLabels(cyInst);
   const groups = new Map();
   cyInst.nodes().forEach((n) => {
@@ -4928,32 +6141,105 @@ function placeHubMapClusterLabels(cyInst) {
 }
 
 function afterNetworkLayout() {
-  if (isHubMapStyle()) placeHubMapClusterLabels(cy);
+  if (clusterLabelsEnabled()) placeHubMapClusterLabels(cy);
   fitNetwork();
 }
 
+function isSpreadOutLayout() {
+  return Boolean(layoutSelect && layoutSelect.value === "cose");
+}
+
 function fcoseIdealEdgeLength(edge) {
-  if (!usesMapNodeStyle()) return 120;
+  const spread = isSpreadOutLayout();
+  if (!usesMapNodeStyle()) return spread ? 180 : 120;
   const sourceCluster = edge.source().data("clusterId");
   const targetCluster = edge.target().data("clusterId");
   const intra = sourceCluster != null && sourceCluster === targetCluster;
-  if (isHubMapStyle()) return intra ? 40 : 180;
+  // Spread out: same cluster-aware idea as Clustered, but longer edges overall.
+  if (spread) return intra ? 110 : 220;
   return intra ? 60 : 140;
+}
+
+function clusterWeightLegendText() {
+  if (clusterWeightMode === "jaccard") {
+    return "Network and heatmap share hierarchical clusters by Jaccard index.";
+  }
+  if (clusterWeightMode === "overlap") {
+    return "Network and heatmap share hierarchical clusters by overlap coefficient.";
+  }
+  return "Network and heatmap share hierarchical clusters by absolute correlation (|r|).";
 }
 
 function updateNetworkStyleLegend() {
   if (classicLegendNote) classicLegendNote.hidden = true;
-  if (emLegendNote) emLegendNote.hidden = !isEnrichmentMapStyle();
-  if (hubmapLegendNote) hubmapLegendNote.hidden = !isHubMapStyle();
+  if (hubmapLegendNote) hubmapLegendNote.hidden = true;
+  if (emLegendNote) {
+    emLegendNote.hidden = false;
+    const labelsBit = clusterLabelsEnabled()
+      ? " Cluster labels name groups that match the Network Heatmap order."
+      : "";
+    emLegendNote.textContent = edgeContrastScale
+      ? "Red edges are positive correlation, blue negative (scaled to the strongest |r| in this view). " +
+        "Edge width scales with Jaccard relative to this view (falls back to |r| if Jaccard is missing). " +
+        clusterWeightLegendText() +
+        labelsBit +
+        " Click a node to highlight its neighbors."
+      : "Red edges are positive correlation, blue negative. Edge width uses absolute Jaccard (0–1). " +
+        clusterWeightLegendText() +
+        labelsBit +
+        " Click a node to highlight its neighbors.";
+  }
 }
 
-function setNetworkStyle(style, rerender = true) {
-  networkStyle = style === "hubmap" ? "hubmap" : "enrichmentmap";
-  document.querySelectorAll(".style-toggle").forEach((btn) => {
-    btn.setAttribute("aria-pressed", btn.dataset.style === networkStyle ? "true" : "false");
+function syncEdgeContrastToggle() {
+  if (!edgeContrastToggle) return;
+  edgeContrastToggle.setAttribute("aria-pressed", edgeContrastScale ? "true" : "false");
+  edgeContrastToggle.textContent = edgeContrastScale ? "On" : "Off";
+}
+
+function applyEdgeContrastInPlace() {
+  if (!isCyLive()) return;
+  cy.batch(() => {
+    cy.edges().forEach((edge) => {
+      if (edge.data("signFlip")) return;
+      const corr = Number(edge.data("correlation"));
+      if (!Number.isFinite(corr)) return;
+      edge.data("color", edgeColor(corr));
+    });
   });
+  cy.style(networkStyles());
+}
+
+function setEdgeContrastScale(on, refresh = true) {
+  edgeContrastScale = Boolean(on);
+  syncEdgeContrastToggle();
+  if (refresh) {
+    applyEdgeContrastInPlace();
+    updateNetworkStyleLegend();
+  }
+}
+
+function syncClusterLabelsToggle() {
+  if (!clusterLabelsToggle) return;
+  clusterLabelsToggle.setAttribute("aria-pressed", showClusterLabels ? "true" : "false");
+  clusterLabelsToggle.textContent = showClusterLabels ? "On" : "Off";
+}
+
+function applyClusterLabelsInPlace() {
+  if (!isCyLive()) return;
+  removeHubMapClusterLabels(cy);
+  if (usesMapNodeStyle()) {
+    applyEnrichmentMapClusterIds(cy, currentlyVisibleEdges());
+  }
+  if (clusterLabelsEnabled()) placeHubMapClusterLabels(cy);
+}
+
+function setClusterLabelsVisible(on, updateView = true) {
+  showClusterLabels = Boolean(on);
+  syncClusterLabelsToggle();
   updateNetworkStyleLegend();
-  if (rerender && cachedEdges) renderNetwork(currentlyVisibleEdges());
+  if (!updateView) return;
+  if (isCyLive()) applyClusterLabelsInPlace();
 }
 
 function formatNodeLabel(name) {
@@ -4966,7 +6252,8 @@ function formatNodeLabel(name) {
 }
 
 function nodeLabelText(name) {
-  return fullNodeNames ? String(name || "") : formatNodeLabel(name);
+  const label = pathwayLabel(name);
+  return fullNodeNames ? String(label || "") : formatNodeLabel(label);
 }
 
 const NODE_LABEL_FONT_FAMILIES = {
@@ -5052,7 +6339,9 @@ function setNodeLabelFont(font) {
 function networkLayoutOptions() {
   const name = layoutSelect.value;
   const shared = { name, fit: false, animate: false, padding: 40, stop: afterNetworkLayout };
-  if (name === "fcose") {
+  // Spread out ("cose") is a looser fcose preset, not the old raw cose layout.
+  if (name === "fcose" || name === "cose") {
+    const spread = name === "cose";
     return {
       ...shared,
       name: typeof cytoscape !== "undefined" ? "fcose" : "cose",
@@ -5060,12 +6349,12 @@ function networkLayoutOptions() {
       randomize: true,
       animate: false,
       idealEdgeLength: fcoseIdealEdgeLength,
-      edgeElasticity: 0.75,
-      nodeRepulsion: () => 45000,
+      edgeElasticity: spread ? 0.55 : 0.75,
+      nodeRepulsion: () => (spread ? 70000 : 45000),
       nodeDimensionsIncludeLabels: false,
       packComponents: false,
-      gravity: 0.25,
-      nestingFactor: 0.1,
+      gravity: spread ? 0.12 : 0.25,
+      nestingFactor: spread ? 0.05 : 0.1,
     };
   }
   if (name === "concentric") {
@@ -5094,39 +6383,63 @@ function networkLayoutOptions() {
 
 function nodeBodySize(node) {
   if (isClusterLabelNode(node)) return 1;
-  if (usesMapNodeStyle()) {
-    const rec = membershipRecord(node.data("fullName") || node.id());
-    const size = rec && Number(rec.size) ? rec.size : node.data("degree") || 1;
-    const t = Math.min(1, Math.max(0, (Number(size) - 5) / 200));
-    return 28 + t * 8;
-  }
   return 6 + Math.min(8, node.data("degree") || 1);
+}
+
+function networkEdgeWidth(edge) {
+  const j = Number(edge.data("jaccard_index"));
+  const r = Math.abs(Number(edge.data("correlation")));
+  const hasJ = Number.isFinite(j) && j > 0;
+
+  if (!edgeContrastScale) {
+    if (scoreOverlayActive) {
+      const base = usesMapNodeStyle() ? 1.6 : 1.2;
+      return hasJ ? base + Math.min(1, j) * 2.4 : base;
+    }
+    if (usesMapNodeStyle()) return hasJ ? 1.2 + Math.min(1, j) * 3.2 : 1.2;
+    return hasJ ? 1.2 + Math.min(1, j) * 2.4 : 1.4;
+  }
+
+  let ratio = 0;
+  if (cachedMaxJaccard > 1e-6 && hasJ) {
+    ratio = Math.min(1, j / cachedMaxJaccard);
+  } else if (cachedMaxAbsCorr > 0 && Number.isFinite(r)) {
+    ratio = Math.min(1, r / cachedMaxAbsCorr);
+  }
+  const t = Math.pow(ratio, 0.6);
+  if (scoreOverlayActive) {
+    const base = usesMapNodeStyle() ? 1.8 : 1.5;
+    return base + t * 4.5;
+  }
+  if (usesMapNodeStyle()) return 1.5 + t * 5.5;
+  return 1.5 + t * 4.5;
 }
 
 function networkEdgeStyle() {
   if (scoreOverlayActive) {
     return {
-      width: usesMapNodeStyle() ? 2.2 : 1.6,
+      width: networkEdgeWidth,
       "line-color": "data(color)",
       "line-style": "data(lineStyle)",
       "line-dash-pattern": [6, 4],
-      "line-opacity": usesMapNodeStyle() ? 0.45 : 0.85,
+      "line-opacity": usesMapNodeStyle() ? (edgeContrastScale ? 0.7 : 0.45) : 0.85,
       "curve-style": "bezier",
       "control-point-step-size": 18,
     };
   }
   if (usesMapNodeStyle()) {
     return {
-      width: 2.2,
+      width: networkEdgeWidth,
       "line-color": "data(color)",
-      "line-opacity": 0.35,
+      "line-opacity": edgeContrastScale ? 0.62 : 0.35,
       "curve-style": "haystack",
       "haystack-radius": 0,
     };
   }
   return {
-    width: 1.6,
+    width: networkEdgeWidth,
     "line-color": "data(color)",
+    "line-opacity": edgeContrastScale ? 0.88 : 0.8,
     "curve-style": "haystack",
     "haystack-radius": 0,
   };
@@ -5313,7 +6626,7 @@ function fitNetwork() {
     });
     return;
   }
-  if (layoutSelect.value === "cose" && !usesMapNodeStyle()) expandCompactPositions();
+  if (isSpreadOutLayout()) expandCompactPositions();
   cy.fit(undefined, 40);
   if (usesMapNodeStyle()) return;
   let maxRendered = 0;
@@ -5344,7 +6657,7 @@ function showNodeTooltip(node) {
   const scoreLine = scoreRec
     ? `AUC ${formatAuc(scoreRec.auc)} · z ${formatZ(scoreRec.z)} · q ${formatQValue(scoreRec.q)}`
     : "";
-  tip.innerHTML = `<strong>${escapeHtml(fullName)}</strong>${escapeHtml(groupName)}${
+  tip.innerHTML = `<strong>${escapeHtml(pathwayLabel(fullName))}</strong>${escapeHtml(groupName)}${
     scoreLine ? `<span class="cy-tooltip-interest">${escapeHtml(scoreLine)}</span>` : ""
   }${
     extra ? `<span class="cy-tooltip-interest">${escapeHtml(extra)}</span>` : ""
@@ -5362,8 +6675,29 @@ function markGraphTableSelection(name) {
   });
 }
 
+function releaseNetworkGrab() {
+  if (!isCyLive()) return;
+  try {
+    cy.elements().ungrabify();
+    cy.elements().grabify();
+  } catch {
+    // Ignore if the instance is mid-destroy.
+  }
+}
+
+function clearNetworkNodeSelection() {
+  if (!isCyLive()) return;
+  releaseNetworkGrab();
+  cy.elements().unselect();
+  cy.elements().removeClass("faded");
+  nodeInfo.textContent = "";
+  hideNodeTooltip();
+  markGraphTableSelection(null);
+}
+
 function selectNetworkNode(node) {
   if (!isCyLive() || !node || node.empty() || isClusterLabelNode(node)) return;
+  releaseNetworkGrab();
   const neighborhood = node.closedNeighborhood();
   cy.elements().addClass("faded");
   neighborhood.removeClass("faded");
@@ -5376,7 +6710,7 @@ function selectNetworkNode(node) {
   const scoreLine = scoreRec
     ? ` · AUC ${formatAuc(scoreRec.auc)} · z ${formatZ(scoreRec.z)} · q ${formatQValue(scoreRec.q)}`
     : "";
-  nodeInfo.innerHTML = `${escapeHtml(name)} — ${deg} connection(s) in this view${escapeHtml(
+  nodeInfo.innerHTML = `${escapeHtml(pathwayLabel(name))} — ${deg} connection(s) in this view${escapeHtml(
     collectionInfo
   )}${escapeHtml(scoreLine)}${interestLine ? ` · ${escapeHtml(interestLine)}` : ""} <button type="button" class="text-btn" data-action="genes">View genes</button>
     <button type="button" class="text-btn" data-action="links">View connections</button>`;
@@ -5386,11 +6720,6 @@ function selectNetworkNode(node) {
   if (linksBtn) linksBtn.addEventListener("click", () => openPathwayLinks(name));
   markGraphTableSelection(name);
   showNodeTooltip(node);
-  try {
-    cy.center(node);
-  } catch {
-    // Ignore if the viewport is not ready.
-  }
 }
 
 function selectNetworkNodeByName(name) {
@@ -5409,7 +6738,11 @@ function applyLayout() {
   cy.layout(networkLayoutOptions()).run();
 }
 
-function renderNetwork(edges) {
+function networkEdgeElementId(pathwayA, pathwayB) {
+  return `e:${edgePairKey(pathwayA, pathwayB)}`;
+}
+
+function collectNetworkNodeIds(edges) {
   const nodeIds = new Set();
   for (const e of edges) {
     nodeIds.add(e.pathway_a);
@@ -5425,53 +6758,208 @@ function renderNetwork(edges) {
       if (!row.hidden) nodeIds.add(row.name);
     }
   }
+  return nodeIds;
+}
+
+function networkNodeDegreeMap(edges) {
   const degree = new Map();
   for (const e of edges) {
     degree.set(e.pathway_a, (degree.get(e.pathway_a) || 0) + 1);
     degree.set(e.pathway_b, (degree.get(e.pathway_b) || 0) + 1);
   }
-  const groupByName = lastQuery.groupByName;
+  return degree;
+}
+
+function buildNetworkNodeElement(name, degreeMap) {
+  const groupByName = lastQuery ? lastQuery.groupByName : new Map();
   const extraNames = new Set((activeTissueCache() && activeTissueCache().extraNames) || []);
-  const nodes = Array.from(nodeIds).map((name) => {
-    const entry = pathwayByName.get(name);
-    const groupInfo = groupByName.get(name);
-    const added = !groupInfo && extraNames.has(name);
-    const interestCount = pathwayInterestHits(name).length;
-    return {
-      data: {
-        id: name,
-        fullName: name,
-        label: nodeLabelText(name),
-        degree: degree.get(name) || 1,
-        role: groupInfo ? groupInfo.id : added ? "added" : "neighbor",
-        groupName: groupInfo ? groupInfo.name : added ? "Added" : "Neighbor",
-        groupColor: groupInfo ? cssColor(groupInfo.color) : added ? ADDED_COLOR : null,
-        collection: entry ? pathwayMetaLabel(entry) : "",
-        interestCount,
-      },
-      classes: interestCount ? "interest-hit" : "",
-    };
+  const entry = pathwayByName.get(name);
+  const groupInfo = groupByName.get(name);
+  const added = !groupInfo && extraNames.has(name);
+  const interestCount = pathwayInterestHits(name).length;
+  return {
+    data: {
+      id: name,
+      fullName: name,
+      label: nodeLabelText(name),
+      degree: degreeMap.get(name) || 1,
+      role: groupInfo ? groupInfo.id : added ? "added" : "neighbor",
+      groupName: groupInfo ? groupInfo.name : added ? "Added" : "Neighbor",
+      groupColor: groupInfo ? cssColor(groupInfo.color) : added ? ADDED_COLOR : null,
+      collection: entry ? pathwayMetaLabel(entry) : "",
+      interestCount,
+    },
+    classes: interestCount ? "interest-hit" : "",
+  };
+}
+
+function buildNetworkEdgeElement(e) {
+  const flip = Boolean(isAcrossScope() && e.signFlip);
+  const lineStyle = flip ? "dashed" : edgeConcordanceStyle(e.correlation, e.pathway_a, e.pathway_b);
+  const classes = [];
+  if (flip) classes.push("sign-flip");
+  else if (lineStyle === "dashed") classes.push("discordant");
+  return {
+    data: {
+      id: networkEdgeElementId(e.pathway_a, e.pathway_b),
+      source: e.pathway_a,
+      target: e.pathway_b,
+      correlation: e.correlation,
+      overlap_coefficient: e.overlap_coefficient,
+      jaccard_index: e.jaccard_index,
+      color: flip ? SIGN_FLIP_COLOR : edgeColor(e.correlation),
+      lineStyle,
+      signFlip: flip,
+      tissueSummary: flip || (e.byTissue && isAcrossScope()) ? formatAcrossEdgeSummary(e) : "",
+    },
+    classes: classes.join(" "),
+  };
+}
+
+function positionForNewNetworkNode(name, edges) {
+  const neighbors = [];
+  for (const e of edges) {
+    const other = e.pathway_a === name ? e.pathway_b : e.pathway_b === name ? e.pathway_a : null;
+    if (!other) continue;
+    const node = cy.getElementById(other);
+    if (node.nonempty() && !isClusterLabelNode(node)) neighbors.push(node);
+  }
+  if (neighbors.length) {
+    let x = 0;
+    let y = 0;
+    neighbors.forEach((n) => {
+      const p = n.position();
+      x += p.x;
+      y += p.y;
+    });
+    return { x: x / neighbors.length, y: y / neighbors.length };
+  }
+  const ext = cy.extent();
+  return { x: (ext.x1 + ext.x2) / 2, y: (ext.y1 + ext.y2) / 2 };
+}
+
+function bindNetworkCyHandlers() {
+  if (!isCyLive()) return;
+  cy.on("tap", "node", (evt) => {
+    evt.preventDefault();
+    const node = evt.target;
+    if (isClusterLabelNode(node)) return;
+    const name = node.data("fullName") || node.id();
+    const already =
+      graphNodeTableBody &&
+      graphNodeTableBody.querySelector(`tr.is-selected[data-pathway="${CSS.escape(String(name))}"]`);
+    if (already) {
+      clearNetworkNodeSelection();
+      return;
+    }
+    selectNetworkNode(node);
   });
-  const edgeEls = edges.map((e, i) => {
-    const flip = Boolean(isAcrossScope() && e.signFlip);
-    const lineStyle = flip ? "dashed" : edgeConcordanceStyle(e.correlation, e.pathway_a, e.pathway_b);
-    const classes = [];
-    if (flip) classes.push("sign-flip");
-    else if (lineStyle === "dashed") classes.push("discordant");
-    return {
-      data: {
-        id: `e${i}`,
-        source: e.pathway_a,
-        target: e.pathway_b,
-        correlation: e.correlation,
-        color: flip ? SIGN_FLIP_COLOR : edgeColor(e.correlation),
-        lineStyle,
-        signFlip: flip,
-        tissueSummary: flip || (e.byTissue && isAcrossScope()) ? formatAcrossEdgeSummary(e) : "",
-      },
-      classes: classes.join(" "),
-    };
+  cy.on("tap", (evt) => {
+    if (evt.target === cy) clearNetworkNodeSelection();
   });
+  cy.on("free", "node", releaseNetworkGrab);
+  cy.on("mouseup", releaseNetworkGrab);
+  cy.on("mouseover", "node", (evt) => {
+    showNodeTooltip(evt.target);
+  });
+  cy.on("mouseout", "node", hideNodeTooltip);
+  cy.on("mouseover", "edge", (evt) => {
+    const edge = evt.target;
+    const a = pathwayLabel(edge.data("source"));
+    const b = pathwayLabel(edge.data("target"));
+    const r = formatCorrelation(edge.data("correlation"));
+    const oc = formatGeneSetMetric(edge.data("overlap_coefficient"));
+    const ji = formatGeneSetMetric(edge.data("jaccard_index"));
+    const bits = [`r=${r}`];
+    if (oc) bits.push(`overlap=${oc}`);
+    if (ji) bits.push(`Jaccard=${ji}`);
+    const summary = edge.data("tissueSummary");
+    nodeInfo.textContent = summary
+      ? `${a} — ${b}: ${bits.join(" · ")} · ${summary}`
+      : `${a} — ${b}: ${bits.join(" · ")}`;
+  });
+  cy.on("mouseout", "edge", () => {
+    nodeInfo.textContent = "";
+  });
+  cy.on("pan zoom", hideNodeTooltip);
+}
+
+function syncNetworkElements(edges) {
+  if (!isCyLive() || !lastQuery) {
+    renderNetwork(edges);
+    return;
+  }
+  updateEdgeScaleCaches(edges);
+  hideNodeTooltip();
+  removeHubMapClusterLabels(cy);
+  const nodeIds = collectNetworkNodeIds(edges);
+  const degree = networkNodeDegreeMap(edges);
+  const edgeById = new Map();
+  for (const e of edges) {
+    edgeById.set(networkEdgeElementId(e.pathway_a, e.pathway_b), e);
+  }
+
+  const selectedName =
+    cy.nodes(":selected").filter((n) => !isClusterLabelNode(n)).map((n) => n.id())[0] || null;
+
+  cy.batch(() => {
+    cy.edges().forEach((edge) => {
+      if (!edgeById.has(edge.id())) edge.remove();
+    });
+    cy.nodes().forEach((node) => {
+      if (isClusterLabelNode(node)) return;
+      if (!nodeIds.has(node.id())) node.remove();
+    });
+
+    for (const name of nodeIds) {
+      const existing = cy.getElementById(name);
+      const spec = buildNetworkNodeElement(name, degree);
+      if (existing.nonempty()) {
+        const { id, ...nodeData } = spec.data;
+        existing.data(nodeData);
+        existing.classes(spec.classes || "");
+      } else {
+        cy.add({
+          group: "nodes",
+          data: spec.data,
+          classes: spec.classes || "",
+          position: positionForNewNetworkNode(name, edges),
+        });
+      }
+    }
+
+    for (const e of edges) {
+      const spec = buildNetworkEdgeElement(e);
+      const existing = cy.getElementById(spec.data.id);
+      if (existing.nonempty()) {
+        const { id, source, target, ...edgeData } = spec.data;
+        existing.data(edgeData);
+        existing.classes(spec.classes || "");
+      } else if (cy.getElementById(e.pathway_a).nonempty() && cy.getElementById(e.pathway_b).nonempty()) {
+        cy.add({ group: "edges", data: spec.data, classes: spec.classes || "" });
+      }
+    }
+  });
+
+  if (selectedName && (!nodeIds.has(selectedName) || cy.getElementById(selectedName).empty())) {
+    clearNetworkNodeSelection();
+  }
+
+  if (usesMapNodeStyle()) applyEnrichmentMapClusterIds(cy, edges);
+  if (clusterLabelsEnabled()) placeHubMapClusterLabels(cy);
+  cy.style(networkStyles());
+  updateNetworkStyleLegend();
+  requestAnimationFrame(() => {
+    if (isCyLive()) cy.resize();
+  });
+}
+
+function renderNetwork(edges) {
+  updateEdgeScaleCaches(edges);
+  const nodeIds = collectNetworkNodeIds(edges);
+  const degree = networkNodeDegreeMap(edges);
+  const nodes = Array.from(nodeIds).map((name) => buildNetworkNodeElement(name, degree));
+  const edgeEls = edges.map((e) => buildNetworkEdgeElement(e));
 
   hideNodeTooltip();
   if (cy) {
@@ -5489,8 +6977,10 @@ function renderNetwork(edges) {
     elements: { nodes, edges: edgeEls },
     style: networkStyles(),
     layout: { name: "preset", fit: false, animate: false },
+    boxSelectionEnabled: false,
+    autoungrabify: false,
   });
-  if (usesMapNodeStyle()) applyEnrichmentMapClusterIds(cy);
+  if (usesMapNodeStyle()) applyEnrichmentMapClusterIds(cy, edges);
   try {
     cy.layout(networkLayoutOptions()).run();
   } catch (err) {
@@ -5507,32 +6997,7 @@ function renderNetwork(edges) {
     }).run();
   }
 
-  cy.on("tap", "node", (evt) => {
-    selectNetworkNode(evt.target);
-  });
-  cy.on("tap", (evt) => {
-    if (evt.target === cy) {
-      cy.elements().removeClass("faded");
-      nodeInfo.textContent = "";
-      hideNodeTooltip();
-      markGraphTableSelection(null);
-    }
-  });
-  cy.on("mouseover", "node", (evt) => {
-    showNodeTooltip(evt.target);
-  });
-  cy.on("mouseout", "node", hideNodeTooltip);
-  cy.on("mouseover", "edge", (evt) => {
-    if (!isAcrossScope()) return;
-    const edge = evt.target;
-    const summary = edge.data("tissueSummary");
-    if (!summary) return;
-    nodeInfo.textContent = `${edge.data("source")} — ${edge.data("target")}: ${summary}`;
-  });
-  cy.on("mouseout", "edge", () => {
-    if (isAcrossScope()) nodeInfo.textContent = "";
-  });
-  cy.on("pan zoom", hideNodeTooltip);
+  bindNetworkCyHandlers();
 }
 
 function formatAcrossEdgeSummary(edge) {
@@ -5557,10 +7022,12 @@ function renderTable(edges) {
     const tr = document.createElement("tr");
     tr.innerHTML = `<td><button type="button" class="pathway-link" data-pathway="${escapeHtml(
       e.pathway_a
-    )}">${escapeHtml(e.pathway_a)}</button></td><td><button type="button" class="pathway-link" data-pathway="${escapeHtml(
+    )}" title="${escapeHtml(e.pathway_a)}">${escapeHtml(pathwayLabel(e.pathway_a))}</button></td><td><button type="button" class="pathway-link" data-pathway="${escapeHtml(
       e.pathway_b
-    )}">${escapeHtml(e.pathway_b)}</button></td><td>${formatCorrelation(
+    )}" title="${escapeHtml(e.pathway_b)}">${escapeHtml(pathwayLabel(e.pathway_b))}</button></td><td>${formatCorrelation(
       e.correlation
+    )}</td><td>${formatGeneSetMetric(e.overlap_coefficient)}</td><td>${formatGeneSetMetric(
+      e.jaccard_index
     )}</td><td>${formatMetric(e[pColumn])}</td><td>${formatMetric(e[fdrColumn])}</td>`;
     tbody.appendChild(tr);
   }
@@ -5763,8 +7230,24 @@ function exportCsv() {
     showError("No edges to export.");
     return;
   }
-  const header = ["pathway_a", "pathway_b", "correlation", pColumn, fdrColumn];
-  const rows = edges.map((e) => [e.pathway_a, e.pathway_b, e.correlation, e[pColumn], e[fdrColumn]]);
+  const header = [
+    "pathway_a",
+    "pathway_b",
+    "correlation",
+    "overlap_coefficient",
+    "jaccard_index",
+    pColumn,
+    fdrColumn,
+  ];
+  const rows = edges.map((e) => [
+    e.pathway_a,
+    e.pathway_b,
+    e.correlation,
+    e.overlap_coefficient,
+    e.jaccard_index,
+    e[pColumn],
+    e[fdrColumn],
+  ]);
   const csv = [header, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -5846,6 +7329,8 @@ function formatAcrossTissueLabel(id) {
 }
 
 function acrossShortName(name) {
+  const labeled = pathwayLabel(name);
+  if (labeled && labeled !== name) return labeled;
   let s = String(name || "");
   s = s.replace(/^Pathway\./, "");
   s = s.replace(/^(REACTOME|BIOCARTA|WIKIPATHWAYS|PID|KEGG_MEDICUS_REFERENCE|KEGG)_/, "");
@@ -5853,6 +7338,8 @@ function acrossShortName(name) {
 }
 
 function acrossRowDisplay(name) {
+  const labeled = pathwayLabel(name);
+  if (labeled && labeled !== name) return labeled;
   const raw = String(name || "");
   return fullNodeNames ? raw.replace(/_/g, " ") : acrossShortName(raw);
 }
@@ -5907,7 +7394,7 @@ function acrossCorrOk(abs, corrCutOff, tissueId) {
 
 function buildAcrossTissueMatrix() {
   const k = clampAcrossK(acrossK);
-  const fdrCutOff = parseFloat(pSlider.value) || 1;
+  const fdrCutOff = INTERNAL_FDR_CUTOFF;
   const corrCutOff = parseFloat(corrSlider.value) || 0;
   const queryNames = queryMemberNames();
   const columns = acrossColumnIds();
@@ -6298,7 +7785,11 @@ function exportAcrossCsv() {
 }
 
 function renderHeatmap(edges) {
-  const labels = Array.from(new Set(edges.flatMap((e) => [e.pathway_a, e.pathway_b])));
+  const clustering = ensurePathwayClustering(edges);
+  const labels =
+    clustering.order && clustering.order.length
+      ? clustering.order.slice()
+      : Array.from(new Set(edges.flatMap((e) => [e.pathway_a, e.pathway_b])));
   const corrLookup = new Map();
   for (const e of edges) {
     corrLookup.set(`${e.pathway_a}|${e.pathway_b}`, e.correlation);
@@ -6307,12 +7798,20 @@ function renderHeatmap(edges) {
   const matrix = labels.map((a) =>
     labels.map((b) => (a === b ? 1 : corrLookup.get(`${a}|${b}`) || 0))
   );
+  const clusterAnnot = labels.map((name) => {
+    const clusterId = clustering.assignment.get(name);
+    if (clusterId == null) return "unassigned";
+    const cluster = clustering.clusters.find((c) => c.id === clusterId);
+    return cluster ? cluster.label : `cluster ${clusterId + 1}`;
+  });
   const cxData = {
     y: {
       vars: labels,
       smps: labels,
       data: matrix,
     },
+    x: { Cluster: clusterAnnot },
+    z: { Cluster: clusterAnnot },
   };
   const host = el("heatmapWrap") || el("heatmap").parentElement;
   const longest = labels.reduce((n, name) => Math.max(n, String(name).length), 0);
@@ -6332,15 +7831,24 @@ function renderHeatmap(edges) {
   canvas.style.height = `${cssH}px`;
   canvas.removeAttribute("data-maxwidth");
   canvas.removeAttribute("data-maxheight");
+  const metricLabel =
+    clusterWeightMode === "jaccard"
+      ? "Jaccard"
+      : clusterWeightMode === "overlap"
+        ? "overlap"
+        : "|r|";
   cxChart = new CanvasXpress("heatmap", cxData, {
     graphType: "Heatmap",
     heatmapIndicatorHistogram: false,
     showTransition: false,
     showToolbar: false,
+    samplesClustered: false,
+    variablesClustered: false,
     maxSmpStringLen: 200,
     maxVarStringLen: 200,
     smpTextRotate: 0,
     varTextRotate: 45,
+    title: `Ordered by shared ${metricLabel} clustering`,
   });
 }
 
@@ -6353,7 +7861,7 @@ collectionSelect.addEventListener("change", () => {
     fromGenesPrefillKey = null;
     renderFromGenesResults();
   }
-  if (startMode === "keywords") renderLandingKeywords();
+  if (startMode === "pathways") openLandingPathwayMenu();
   if (startMode === "genes" && landingGenesList && landingGenesList.value.trim()) renderLandingGenes();
   if (startMode === "scores" && landingScoresList && landingScoresList.value.trim()) renderLandingScores();
 });
@@ -6400,6 +7908,9 @@ document.querySelectorAll(".across-edge-toggle").forEach((btn) => {
   btn.addEventListener("click", () => setAcrossEdgeMode(btn.dataset.acrossEdges));
 });
 exportCsvButton.addEventListener("click", exportCsv);
+if (exportPathwayInfoCsvButton) {
+  exportPathwayInfoCsvButton.addEventListener("click", exportPathwayInfoCsv);
+}
 copyPathwaysButton.addEventListener("click", copyVisiblePathways);
 copyGenesButton.addEventListener("click", copyVisiblePathwayGenes);
 copyPathwayGenesButton.addEventListener("click", () => {
@@ -6433,23 +7944,36 @@ el("edgeTable").addEventListener("click", (evt) => {
 });
 copyLinkButton.addEventListener("click", copyShareLink);
 corrSlider.addEventListener("input", onSliderChange);
-pSlider.addEventListener("input", () => {
-  pCutoffInput.value = pSlider.value;
-  updateSliderLabels();
-  writeUrlState();
-  if (isAcrossScope()) {
-    applyAcrossScope();
-    return;
-  }
-  if (cachedEdges || acrossViewAvailable()) renderAll();
-});
+if (overlapSlider) overlapSlider.addEventListener("input", onSliderChange);
+if (jaccardSlider) jaccardSlider.addEventListener("input", onSliderChange);
+if (overlapCutoffInput) {
+  overlapCutoffInput.addEventListener("change", onGeneSetCutoffInputChange);
+  overlapCutoffInput.addEventListener("input", onGeneSetCutoffInputChange);
+}
+if (jaccardCutoffInput) {
+  jaccardCutoffInput.addEventListener("change", onGeneSetCutoffInputChange);
+  jaccardCutoffInput.addEventListener("input", onGeneSetCutoffInputChange);
+}
 if (thresholdBannerClose) {
   thresholdBannerClose.addEventListener("click", hideThresholdBanner);
 }
 layoutSelect.addEventListener("change", applyLayout);
-document.querySelectorAll(".style-toggle[data-style]").forEach((btn) => {
-  btn.addEventListener("click", () => setNetworkStyle(btn.dataset.style, true));
-});
+if (clusterWeightSelect) {
+  clusterWeightSelect.addEventListener("change", () => {
+    setClusterWeightMode(clusterWeightSelect.value, true);
+  });
+}
+if (clusterLabelsToggle) {
+  clusterLabelsToggle.addEventListener("click", () => {
+    setClusterLabelsVisible(!showClusterLabels, true);
+  });
+}
+if (edgeContrastToggle) {
+  syncEdgeContrastToggle();
+  edgeContrastToggle.addEventListener("click", () => {
+    setEdgeContrastScale(!edgeContrastScale, true);
+  });
+}
 document.querySelectorAll(".name-toggle").forEach((btn) => {
   btn.addEventListener("click", () => setFullNodeNames(btn.dataset.names === "full"));
 });
@@ -6478,6 +8002,9 @@ if (interestGenesClose) {
   interestGenesClose.addEventListener("click", () => setInterestPanelOpen(false));
 }
 fitButton.addEventListener("click", fitNetwork);
+const graphSortEdgesBtn = el("graphSortEdgesBtn");
+if (graphSortEdgesBtn) graphSortEdgesBtn.addEventListener("click", toggleGraphEdgesSort);
+
 graphShowAll.addEventListener("click", () => {
   hiddenGraphNames = new Set();
   renderAll();
@@ -6518,13 +8045,21 @@ if (citeButton && citeDialog) {
   citeButton.addEventListener("click", () => citeDialog.showModal());
 }
 aboutButton.addEventListener("click", () => aboutDialog.showModal());
+if (footerAboutButton && aboutDialog) {
+  footerAboutButton.addEventListener("click", () => aboutDialog.showModal());
+}
 bulkLookupTerms.addEventListener("input", renderBulkLookupResults);
 document.querySelectorAll('input[name="bulkLookupMode"]').forEach((radio) => {
   radio.addEventListener("change", renderBulkLookupResults);
 });
 bulkLookupSelectAll.addEventListener("click", () => setVisibleBulkSelection(true));
 bulkLookupClearVisible.addEventListener("click", () => setVisibleBulkSelection(false));
-bulkLookupDone.addEventListener("click", () => bulkLookupDialog.close());
+bulkLookupDone.addEventListener("click", (evt) => {
+  evt.stopPropagation();
+  const keepSeeds = seedsPanel && !seedsPanel.hidden;
+  bulkLookupDialog.close();
+  if (keepSeeds) openSeedsPanel();
+});
 bulkLookupDialog.addEventListener("close", () => {
   bulkLookupGroup = null;
   bulkLookupItems = [];
@@ -6546,7 +8081,12 @@ fromGenesQCutoff.addEventListener("input", () => {
 });
 fromGenesSelectAll.addEventListener("click", () => setVisibleFromGenesSelection(true));
 fromGenesClearVisible.addEventListener("click", () => setVisibleFromGenesSelection(false));
-fromGenesDone.addEventListener("click", () => fromGenesDialog.close());
+fromGenesDone.addEventListener("click", (evt) => {
+  evt.stopPropagation();
+  const keepSeeds = seedsPanel && !seedsPanel.hidden;
+  fromGenesDialog.close();
+  if (keepSeeds) openSeedsPanel();
+});
 if (fromGenesBuild) {
   fromGenesBuild.addEventListener("click", () => {
     buildFromGenesDialog();
@@ -6584,6 +8124,8 @@ document.addEventListener("click", (evt) => {
   }
   if (seedsPanel && !seedsPanel.hidden && !document.querySelector("dialog[open]")) {
     const path = typeof evt.composedPath === "function" ? evt.composedPath() : [];
+    const fromDialog = Boolean(evt.target.closest && evt.target.closest("dialog")) || path.some((n) => n && n.tagName === "DIALOG");
+    if (fromDialog) return;
     const inPanel = seedsPanel.contains(evt.target) || path.includes(seedsPanel);
     const inSummary = seedsSummary && (seedsSummary.contains(evt.target) || path.includes(seedsSummary));
     const inCompare = compareGroupButton && (compareGroupButton.contains(evt.target) || path.includes(compareGroupButton));
@@ -6674,42 +8216,29 @@ if (landing) {
     const tab = evt.target.closest(".landing-tab");
     if (tab && landing.contains(tab)) {
       setStartMode(tab.dataset.start, true);
-      return;
     }
-    const btn = evt.target.closest(".example-chip[data-pathway], .example-chip[data-pathways]");
-    if (btn && landing.contains(btn)) applyExampleChip(btn);
   });
 }
-if (landingKeywordTerms) {
-  landingKeywordTerms.addEventListener("input", renderLandingKeywords);
+if (exploreIntro) {
+  exploreIntro.addEventListener("click", (evt) => {
+    const btn = evt.target.closest(".example-chip[data-pathway], .example-chip[data-pathways]");
+    if (btn && exploreIntro.contains(btn)) applyExampleChip(btn);
+  });
 }
-document.querySelectorAll('input[name="landingKeywordMode"]').forEach((radio) => {
-  radio.addEventListener("change", renderLandingKeywords);
-});
 if (landingKeywordSelectAll) landingKeywordSelectAll.addEventListener("click", () => setVisibleLandingKeywordSelection(true));
 if (landingKeywordClearVisible) landingKeywordClearVisible.addEventListener("click", () => setVisibleLandingKeywordSelection(false));
 document.querySelectorAll(".landing-keyword-example").forEach((btn) => {
   btn.addEventListener("click", () => {
-    if (!landingKeywordTerms) return;
-    landingKeywordTerms.value = btn.dataset.terms || "";
-    renderLandingKeywords();
-    landingKeywordTerms.focus();
+    if (!landingPathwayInput) return;
+    landingPathwayInput.value = btn.dataset.terms || "";
+    setStartMode("pathways", true);
+    openLandingPathwayMenu();
+    landingPathwayInput.focus();
   });
 });
 if (landingGenesFind) landingGenesFind.addEventListener("click", () => renderLandingGenes());
 if (landingGenesSelectAll) landingGenesSelectAll.addEventListener("click", () => setVisibleLandingGeneSelection(true));
 if (landingGenesClearVisible) landingGenesClearVisible.addEventListener("click", () => setVisibleLandingGeneSelection(false));
-if (landingGenesAdd) {
-  landingGenesAdd.addEventListener("click", () => {
-    const added = addLandingGeneSelection();
-    if (added === 0 && landingGenesStatus) {
-      landingGenesStatus.textContent = landingGeneChecked.size
-        ? "Those pathways are already in the query."
-        : "Select one or more pathways, then Add selected.";
-    }
-  });
-}
-if (landingGenesBuild) landingGenesBuild.addEventListener("click", () => buildFromLandingGenes());
 if (landingGenesTable) landingGenesTable.querySelector("thead").addEventListener("click", onLandingGeneSortClick);
 if (landingScoresFind) landingScoresFind.addEventListener("click", () => renderLandingScores());
 if (landingScoresSelectAll) landingScoresSelectAll.addEventListener("click", () => setVisibleLandingScoreSelection(true));

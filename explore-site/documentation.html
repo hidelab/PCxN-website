@@ -6,7 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="PCxN Explore documentation">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;650;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=47">
+<link rel="stylesheet" href="theme-humanbase.css?v=1">
 </head>
 <body>
 
@@ -58,8 +62,8 @@
         <tr><th scope="row">Hosted data</th><td><a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">sgupta15/pcxn-explore-data</a></td></tr>
       </tbody>
     </table>
-    <p>Each tissue folder has a <code>pathway_index.json</code> and one JSON <strong>slice</strong> per pathway (that pathway's correlations to every other pathway). <code>tissues_index.json</code> lists tissues. <code>gene_membership.json</code> is tissue-independent and is loaded only when you search from a gene list or view genes.</p>
-    <p><code>explore-site/config.js</code> points the site at the Hugging Face dataset's <code>resolve/main</code> URL.</p>
+    <p>Data is organized by <strong>expression background</strong> (e.g. <code>gtex</code>), then tissue. <code>catalogs_index.json</code> lists backgrounds; each has a <code>tissues_index.json</code> and per-tissue <code>pathway_index.json</code> plus JSON slices. Shared <code>gene_membership.json</code> sits at the dataset root. Background labels live in <code>labels.json</code>; pathway <code>display_name</code> fields on each <code>pathway_index.json</code> are added by <code>scripts/apply_pathway_display_names.py</code> (systematic <code>pathway_name</code> remains the edge key). A flat legacy tree (root <code>tissues_index.json</code> only) still loads as a single background.</p>
+    <p><code>explore-site/config.js</code> points the site at the Hugging Face dataset's <code>resolve/main</code> URL. Explore defaults to JSON slices (<code>DATA_BACKEND = "json"</code>). To compare against the parquet Space, set <code>DATA_BACKEND</code> to <code>parquet-api</code> or open with <code>?backend=parquet-api</code>. Use <code>?background=gtex</code> to select a background. Parquet Top N = 0 uses induced mode. Timing appears in the result line and as <code>[pcxn] query timing</code>.</p>
     <p>For programmatic neighbour lookup against the parquet tables (not these JSON slices), see the <a href="api.html">API</a> page.</p>
 
     <h2>Repository layout</h2>
@@ -80,7 +84,7 @@ python3 -m http.server 8000</code></pre>
       <li>Push this repo and enable <strong>GitHub Pages</strong> on <code>explore-site/</code> (or the repo root if you prefer <code>/explore-site/index.html</code>).</li>
       <li>Set <code>GITHUB_REPO_URL</code> in <code>config.js</code> if you want the header GitHub link. Documentation is always shown and opens this page.</li>
     </ol>
-    <p>To refresh the hosted data, rebuild with <code>scripts/</code> (see <code>scripts/README.md</code>) and upload the generated tree to the Hugging Face dataset: <code>tissues_index.json</code> at the root, one folder per tissue, plus <code>gene_membership.json</code>.</p>
+    <p>To refresh the hosted data, rebuild with <code>scripts/</code> (see <code>scripts/README.md</code>) and upload the catalog tree: <code>catalogs_index.json</code>, <code>labels.json</code>, shared <code>gene_membership.json</code>, and <code>&lt;background_id&gt;/</code> folders (each with <code>tissues_index.json</code> and per-tissue slices). Edge TSVs must include <code>Overlap.Coefficient</code> and <code>Jaccard.Index</code>.</p>
   </article>
 </div>
 

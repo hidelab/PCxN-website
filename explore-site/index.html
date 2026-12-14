@@ -8,7 +8,11 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/datatables.net-dt@3.0.4/css/dataTables.dataTables.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/canvasxpress@69.6.1/src/canvasXpress.css">
-<link rel="stylesheet" href="style.css?v=49">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;650;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=89">
+<link rel="stylesheet" href="theme-humanbase.css?v=15">
 </head>
 <body>
 
@@ -39,8 +43,17 @@
 </div>
 
 <main class="landing-only">
-  <form id="query-form" aria-label="Query" hidden>
+  <form id="query-form" aria-label="Network parameters">
+    <div class="query-form-heading">
+      <h3>Network parameters</h3>
+      <p class="query-form-blurb">Set background, tissue, collection, and Top N.</p>
+      <p class="query-form-blurb-results">Adjust background, tissue, collection, cutoffs, and query pathways, then rebuild the network.</p>
+    </div>
     <div class="query-toolbar">
+      <div class="field-row toolbar-field toolbar-background" id="backgroundField" hidden>
+        <label for="backgroundSelect">Background</label>
+        <select id="backgroundSelect" aria-label="Expression background"></select>
+      </div>
       <div class="field-row toolbar-field toolbar-tissue">
         <span class="field-label" id="tissueListLabel">Tissue</span>
         <div id="tissueCombobox" class="combobox tissue-combobox">
@@ -62,19 +75,23 @@
         <label for="topNInput">Top N</label>
         <input id="topNInput" type="number" min="0" step="1" value="10">
       </div>
-      <div class="field-row toolbar-field toolbar-num">
+      <div class="field-row toolbar-field toolbar-num results-only-field">
         <label for="corrCutoffInput" title="Absolute correlation (|r|). Keep edges whose correlation is stronger than this cutoff, ignoring sign.">|r| &gt;</label>
         <input id="corrCutoffInput" type="number" min="0" max="1" step="0.01" value="0.5" title="Absolute correlation (|r|). Keep edges whose correlation is stronger than this cutoff, ignoring sign.">
       </div>
-      <div class="field-row toolbar-field toolbar-num">
-        <label for="pCutoffInput" title="False discovery rate. Keep edges with FDR below this cutoff.">FDR &lt;</label>
-        <input id="pCutoffInput" type="number" min="0" max="1" step="0.001" value="0.05" title="False discovery rate. Keep edges with FDR below this cutoff.">
+      <div class="field-row toolbar-field toolbar-num results-only-field">
+        <label for="overlapCutoffInput" title="Gene-set overlap coefficient. Keep edges with overlap at or above this cutoff.">Overlap ≥</label>
+        <input id="overlapCutoffInput" type="number" min="0" max="1" step="0.01" value="0" title="Gene-set overlap coefficient. Keep edges with overlap at or above this cutoff.">
       </div>
-      <div class="field-row toolbar-field toolbar-seeds">
+      <div class="field-row toolbar-field toolbar-num results-only-field">
+        <label for="jaccardCutoffInput" title="Gene-set Jaccard index. Keep edges with Jaccard at or above this cutoff.">Jaccard ≥</label>
+        <input id="jaccardCutoffInput" type="number" min="0" max="1" step="0.01" value="0" title="Gene-set Jaccard index. Keep edges with Jaccard at or above this cutoff.">
+      </div>
+      <div class="field-row toolbar-field toolbar-seeds results-only-field">
         <span class="field-label" id="seedsSummaryLabel">Query pathways</span>
         <button type="button" id="seedsSummary" class="seeds-summary" aria-haspopup="true" aria-expanded="false" aria-controls="seedsPanel" title="Click to see or edit the pathways in this query.">Click to view</button>
       </div>
-      <div class="toolbar-compare">
+      <div class="toolbar-compare results-only-field">
         <button type="button" id="compareGroupButton" class="text-btn">Compare another group</button>
       </div>
       <div class="toolbar-actions">
@@ -98,63 +115,42 @@
     <p id="query-status" class="status" aria-live="polite"></p>
   </form>
 
+  <div id="exploreIntro" class="explore-intro">
+    <img class="explore-logo" src="pcxn.png" width="160" height="160" alt="PCxN Explore">
+    <h2 id="exploreHeading" class="explore-heading">Pathway Correlation Explorer</h2>
+    <p class="explore-examples examples">
+      <span class="examples-label">Example networks:</span>
+      <button type="button" class="example-chip" data-pathway="KEGG_P53_SIGNALING_PATHWAY" data-collection="KEGG" data-corr="0.2" title="Build the KEGG p53 network">KEGG p53</button>,
+      <button type="button" class="example-chip" data-pathway="KEGG_WNT_SIGNALING_PATHWAY" data-collection="KEGG" data-corr="0.2" title="Build the Wnt network">Wnt</button>,
+      <button type="button" class="example-chip" data-pathway="KEGG_NOTCH_SIGNALING_PATHWAY" data-collection="KEGG" data-corr="0.2" title="Build the Notch network">Notch</button>,
+      <button type="button" class="example-chip" data-pathways="KEGG_CITRATE_CYCLE_TCA_CYCLE,KEGG_OXIDATIVE_PHOSPHORYLATION,REACTOME_MITOCHONDRIAL_FATTY_ACID_BETA_OXIDATION,KEGG_VALINE_LEUCINE_AND_ISOLEUCINE_DEGRADATION,KEGG_PROPANOATE_METABOLISM,KEGG_FATTY_ACID_METABOLISM,REACTOME_MITOCHONDRIAL_PROTEIN_IMPORT,KEGG_PYRUVATE_METABOLISM" data-collection="" data-group-name="mitochondrial energy production" title="Build the mitochondrial energy production network">mitochondrial energy production</button>,
+      <button type="button" class="example-chip" data-pathways="KEGG_MEDICUS_REFERENCE_TLR1_2_4_NFKB_SIGNALING_PATHWAY,KEGG_CHEMOKINE_SIGNALING_PATHWAY,BIOCARTA_NFKB_PATHWAY,REACTOME_INTERFERON_GAMMA_SIGNALING,KEGG_CYTOKINE_CYTOKINE_RECEPTOR_INTERACTION,PID_IL6_7_PATHWAY,KEGG_NOD_LIKE_RECEPTOR_SIGNALING_PATHWAY,BIOCARTA_MONOCYTE_PATHWAY" data-collection="" data-group-name="innate immunity and inflammation" title="Build the innate immunity and inflammation network">innate immunity and inflammation</button>,
+      <button type="button" class="example-chip" data-pathways="KEGG_MEDICUS_REFERENCE_TLR1_2_4_NFKB_SIGNALING_PATHWAY,KEGG_CHEMOKINE_SIGNALING_PATHWAY,BIOCARTA_NFKB_PATHWAY,REACTOME_INTERFERON_GAMMA_SIGNALING,KEGG_CYTOKINE_CYTOKINE_RECEPTOR_INTERACTION,PID_IL6_7_PATHWAY,KEGG_NOD_LIKE_RECEPTOR_SIGNALING_PATHWAY,BIOCARTA_MONOCYTE_PATHWAY" data-group-name="innate immunity and inflammation" data-pathways2="KEGG_CITRATE_CYCLE_TCA_CYCLE,KEGG_OXIDATIVE_PHOSPHORYLATION,REACTOME_MITOCHONDRIAL_FATTY_ACID_BETA_OXIDATION,KEGG_VALINE_LEUCINE_AND_ISOLEUCINE_DEGRADATION,KEGG_PROPANOATE_METABOLISM,KEGG_FATTY_ACID_METABOLISM,REACTOME_MITOCHONDRIAL_PROTEIN_IMPORT,KEGG_PYRUVATE_METABOLISM" data-group-name2="mitochondrial energy production" data-collection="" data-top-n="0" data-corr="0.2" title="Build the innate immunity vs mitochondrial energy comparison">innate immunity vs mitochondrial energy</button>
+    </p>
+  </div>
   <div id="workspace">
     <section id="landing">
-      <p class="purpose">Pathway Correlation Explorer</p>
-      <p>Start with a pathway name, a keyword, or a gene list. Then set tissue, database/collection, and cutoffs in the bar below and build the network.</p>
+      <p>Search by pathway name or by genes. Check pathways in the list to add them to the query, then use Build network in the parameters bar.</p>
 
       <div class="landing-start">
       <div class="landing-tab-list" role="tablist" aria-label="Search methods">
-        <button type="button" class="landing-tab" role="tab" id="start-pathways" data-start="pathways" aria-selected="true" aria-controls="landingPanelPathways">Search/Select Pathways by List/Browsing</button>
-        <button type="button" class="landing-tab" role="tab" id="start-keywords" data-start="keywords" aria-selected="false" aria-controls="landingPanelKeywords">Search/Select Pathways by Keyword</button>
-        <button type="button" class="landing-tab" role="tab" id="start-genes" data-start="genes" aria-selected="false" aria-controls="landingPanelGenes">Search/Select Pathways by Gene List</button>
-        <button type="button" class="landing-tab" role="tab" id="start-scores" data-start="scores" aria-selected="false" aria-controls="landingPanelScores">
-          <span>Search/Select Pathways by Gene Scores <span class="landing-acc-sub">(Browser-based Mann-Whitney U test)</span></span>
-          <span class="landing-badge">New</span>
-        </button>
+        <button type="button" class="landing-tab" role="tab" id="start-pathways" data-start="pathways" aria-selected="true" aria-controls="landingPanelPathways">Pathway names</button>
+        <button type="button" class="landing-tab" role="tab" id="start-genes" data-start="genes" aria-selected="false" aria-controls="landingPanelGenes">Genes</button>
       </div>
       <div class="landing-body">
       <div id="landingPanelPathways" class="landing-panel" role="tabpanel" aria-labelledby="start-pathways">
-        <p class="examples">
-          <span class="examples-hint">Click a linked example to fill the search box and default parameters.</span>
-          Examples:
-          <button type="button" class="example-chip" data-pathway="KEGG_P53_SIGNALING_PATHWAY" data-collection="KEGG" data-corr="0.2" title="Fill the search box and default parameters">KEGG p53</button>,
-          <button type="button" class="example-chip" data-pathway="KEGG_WNT_SIGNALING_PATHWAY" data-collection="KEGG" data-corr="0.2" title="Fill the search box and default parameters">Wnt</button>,
-          <button type="button" class="example-chip" data-pathway="KEGG_NOTCH_SIGNALING_PATHWAY" data-collection="KEGG" data-corr="0.2" title="Fill the search box and default parameters">Notch</button>,
-          <button type="button" class="example-chip" data-pathways="KEGG_CITRATE_CYCLE_TCA_CYCLE,KEGG_OXIDATIVE_PHOSPHORYLATION,REACTOME_MITOCHONDRIAL_FATTY_ACID_BETA_OXIDATION,KEGG_VALINE_LEUCINE_AND_ISOLEUCINE_DEGRADATION,KEGG_PROPANOATE_METABOLISM,KEGG_FATTY_ACID_METABOLISM,REACTOME_MITOCHONDRIAL_PROTEIN_IMPORT,KEGG_PYRUVATE_METABOLISM" data-collection="" data-group-name="mitochondrial energy production" title="Fill the search box and default parameters">mitochondrial energy production</button>,
-          <button type="button" class="example-chip" data-pathways="KEGG_MEDICUS_REFERENCE_TLR1_2_4_NFKB_SIGNALING_PATHWAY,KEGG_CHEMOKINE_SIGNALING_PATHWAY,BIOCARTA_NFKB_PATHWAY,REACTOME_INTERFERON_GAMMA_SIGNALING,KEGG_CYTOKINE_CYTOKINE_RECEPTOR_INTERACTION,PID_IL6_7_PATHWAY,KEGG_NOD_LIKE_RECEPTOR_SIGNALING_PATHWAY,BIOCARTA_MONOCYTE_PATHWAY" data-collection="" data-group-name="innate immunity and inflammation" title="Fill the search box and default parameters">innate immunity and inflammation</button>,
-          <button type="button" class="example-chip" data-pathways="KEGG_MEDICUS_REFERENCE_TLR1_2_4_NFKB_SIGNALING_PATHWAY,KEGG_CHEMOKINE_SIGNALING_PATHWAY,BIOCARTA_NFKB_PATHWAY,REACTOME_INTERFERON_GAMMA_SIGNALING,KEGG_CYTOKINE_CYTOKINE_RECEPTOR_INTERACTION,PID_IL6_7_PATHWAY,KEGG_NOD_LIKE_RECEPTOR_SIGNALING_PATHWAY,BIOCARTA_MONOCYTE_PATHWAY" data-group-name="innate immunity and inflammation" data-pathways2="KEGG_CITRATE_CYCLE_TCA_CYCLE,KEGG_OXIDATIVE_PHOSPHORYLATION,REACTOME_MITOCHONDRIAL_FATTY_ACID_BETA_OXIDATION,KEGG_VALINE_LEUCINE_AND_ISOLEUCINE_DEGRADATION,KEGG_PROPANOATE_METABOLISM,KEGG_FATTY_ACID_METABOLISM,REACTOME_MITOCHONDRIAL_PROTEIN_IMPORT,KEGG_PYRUVATE_METABOLISM" data-group-name2="mitochondrial energy production" data-collection="" data-top-n="0" data-corr="0.2" title="Fill the search box and default parameters">innate immunity vs mitochondrial energy</button>
-        </p>
-        <div id="landingPathwayCombobox" class="combobox landing-combobox">
-          <label class="field-label" for="landingPathwayInput">Search pathway names</label>
-          <input id="landingPathwayInput" class="group-pathway-input" type="search" placeholder="Type a pathway name…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="landingPathwayMenu" aria-expanded="false">
-          <ul id="landingPathwayMenu" class="combobox-menu" role="listbox" hidden></ul>
+        <div id="landingPathwayCombobox" class="combobox landing-combobox landing-pathway-picker">
+          <label class="field-label" for="landingPathwayInput">Filter by keyword</label>
+          <input id="landingPathwayInput" class="group-pathway-input" type="search" placeholder="Type to filter the list…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="landingPathwayMenu" aria-expanded="true">
+          <p id="landingCollectionHint" class="hint">Check one or more pathways to add them. The list stays open for multi-select.</p>
+          <div class="bulk-lookup-toolbar">
+            <span id="landingKeywordCount"></span>
+            <button type="button" id="landingKeywordSelectAll" class="text-btn">Select all visible</button>
+            <button type="button" id="landingKeywordClearVisible" class="text-btn">Clear visible</button>
+          </div>
+          <ul id="landingPathwayMenu" class="combobox-menu landing-pathway-menu" role="listbox"></ul>
+          <p id="landingPathwayStatus" class="hint"></p>
         </div>
-      </div>
-
-      <div id="landingPanelKeywords" class="landing-panel" role="tabpanel" aria-labelledby="start-keywords" hidden>
-        <p class="examples">
-          <span class="examples-hint">Click a linked example to fill the search box and default parameters.</span>
-          Examples:
-          <button type="button" class="example-chip landing-keyword-example" data-terms="p53" title="Fill the search box and default parameters">p53</button>,
-          <button type="button" class="example-chip landing-keyword-example" data-terms="wnt" title="Fill the search box and default parameters">Wnt</button>,
-          <button type="button" class="example-chip landing-keyword-example" data-terms="notch" title="Fill the search box and default parameters">Notch</button>,
-          <button type="button" class="example-chip landing-keyword-example" data-terms="mitochondrial" title="Fill the search box and default parameters">mitochondrial</button>
-        </p>
-        <label class="field-label" for="landingKeywordTerms">Search terms</label>
-        <textarea id="landingKeywordTerms" rows="3" placeholder="One term per line, or comma-separated"></textarea>
-        <p id="landingCollectionHint" class="hint">Matches pathway names in the current database/collection (All by default).</p>
-        <fieldset class="bulk-mode landing-bulk-mode">
-          <legend>Match</legend>
-          <label><input type="radio" name="landingKeywordMode" value="or" checked> OR — name contains any term</label>
-          <label><input type="radio" name="landingKeywordMode" value="and"> AND — name contains every term</label>
-        </fieldset>
-        <div class="bulk-lookup-toolbar">
-          <span id="landingKeywordCount"></span>
-          <button type="button" id="landingKeywordSelectAll" class="text-btn">Select all</button>
-          <button type="button" id="landingKeywordClearVisible" class="text-btn">Clear visible</button>
-        </div>
-        <ul id="landingKeywordList" class="bulk-lookup-list"></ul>
       </div>
 
       <div id="landingPanelGenes" class="landing-panel" role="tabpanel" aria-labelledby="start-genes" hidden>
@@ -192,10 +188,6 @@
             </thead>
             <tbody></tbody>
           </table>
-        </div>
-        <div class="bulk-lookup-actions landing-gene-actions">
-          <button type="button" id="landingGenesAdd">Add selected</button>
-          <button type="button" id="landingGenesBuild">Add and build</button>
         </div>
       </div>
 
@@ -249,7 +241,7 @@ MDM2	-1.1"></textarea>
       <div id="landingSeedBar" class="landing-seed-bar" hidden>
         <p class="landing-seed-label">Selected pathways</p>
         <div id="landingSeedChips" class="chip-list"></div>
-        <p class="hint">These pathways are in the query. Use the bar above to review tissue, database/collection, and cutoffs, then Build network. Click <strong>Query pathways</strong> in that bar to see or edit the list, or Compare another group to color two sets on the same network.</p>
+        <p class="hint">Checked pathways are in the query. Review tissue and cutoffs in the bar, then Build network.</p>
       </div>
 
     </section>
@@ -263,7 +255,8 @@ MDM2	-1.1"></textarea>
       <div class="tab-list view-tab-list" role="tablist" aria-label="Result views">
         <button type="button" class="tab view-tab" role="tab" id="tab-network" data-tab="network" aria-selected="true">Network graph</button>
         <button type="button" class="tab view-tab" role="tab" id="tab-table" data-tab="table" aria-selected="false">Network data table</button>
-        <button type="button" class="tab view-tab" role="tab" id="tab-heatmap" data-tab="heatmap" aria-selected="false">Heatmap</button>
+        <button type="button" class="tab view-tab" role="tab" id="tab-heatmap" data-tab="heatmap" aria-selected="false">Network Heatmap</button>
+        <button type="button" class="tab view-tab" role="tab" id="tab-pathways" data-tab="pathways" aria-selected="false">Pathway table</button>
       </div>
 
       <section id="live-filters" aria-label="Live filters" hidden>
@@ -272,22 +265,56 @@ MDM2	-1.1"></textarea>
           <input id="corrSlider" type="range" min="0" max="1" step="0.01" value="0.5" title="Absolute correlation (|r|). Keep edges whose correlation is stronger than this cutoff, ignoring sign.">
         </div>
         <div class="field-row">
-          <label for="pSlider" title="False discovery rate. Keep edges with FDR below this cutoff.">FDR cutoff: <output id="pSliderValue"></output></label>
-          <input id="pSlider" type="range" min="0.001" max="0.05" step="0.001" value="0.05" title="False discovery rate. Keep edges with FDR below this cutoff.">
+          <label for="overlapSlider" title="Gene-set overlap coefficient. Keep edges with overlap at or above this cutoff.">Overlap cutoff: <output id="overlapSliderValue"></output></label>
+          <input id="overlapSlider" type="range" min="0" max="1" step="0.01" value="0" title="Gene-set overlap coefficient. Keep edges with overlap at or above this cutoff.">
+        </div>
+        <div class="field-row">
+          <label for="jaccardSlider" title="Gene-set Jaccard index. Keep edges with Jaccard at or above this cutoff.">Jaccard cutoff: <output id="jaccardSliderValue"></output></label>
+          <input id="jaccardSlider" type="range" min="0" max="1" step="0.01" value="0" title="Gene-set Jaccard index. Keep edges with Jaccard at or above this cutoff.">
         </div>
       </section>
 
       <section id="network-section" hidden>
         <div class="section-head network-section-head">
-          <h2>Network graph</h2>
+          <div class="network-title-row">
+            <h2>Network graph</h2>
+            <div class="network-tools-row network-tools-actions">
+              <button type="button" id="interestSearchButton" aria-expanded="false" aria-controls="interestGenesPanel">Search genes in network</button>
+              <button type="button" id="fitButton">Fit</button>
+              <button type="button" id="saveNetworkPngButton">Save PNG</button>
+              <button type="button" id="saveNetworkCsvButton">Export CSV</button>
+            </div>
+          </div>
+          <div id="interestGenesPanel" class="interest-genes-panel" hidden>
+            <div class="interest-genes-panel-head">
+              <h3>Search genes in network</h3>
+              <button type="button" id="interestGenesClose">Hide</button>
+            </div>
+            <div class="interest-genes">
+              <label for="interestGenesList">Genes of interest</label>
+              <p class="hint">Paste symbols or Entrez IDs, then Apply. Matching pathways get a brown ring on the graph below. This list is independent of gene lookup used to pick seed pathways.</p>
+              <textarea id="interestGenesList" rows="4" placeholder="One per line, or comma-separated"></textarea>
+              <div class="interest-genes-actions">
+                <button type="button" id="interestGenesApply">Apply</button>
+                <button type="button" id="interestGenesFromLookup" class="text-btn">Use gene lookup list</button>
+                <button type="button" id="interestGenesClear" class="text-btn">Clear</button>
+              </div>
+              <p id="interestGenesStatus" class="hint"></p>
+            </div>
+          </div>
           <div class="network-tools">
+            <details class="graphic-options-details">
+              <summary>Graphic options</summary>
             <fieldset class="graphic-options">
-              <legend>Graphic options</legend>
+              <legend class="visually-hidden">Graphic options</legend>
             <div class="network-tools-row">
-              <div class="network-style" role="group" aria-label="Network style">
-                <span class="field-label">Style</span>
-                <button type="button" class="style-toggle" data-style="enrichmentmap" aria-pressed="true">Classic</button>
-                <button type="button" class="style-toggle" data-style="hubmap" aria-pressed="false">HubMap</button>
+              <div class="network-style" role="group" aria-label="Cluster labels">
+                <span class="field-label">Cluster labels</span>
+                <button type="button" id="clusterLabelsToggle" class="style-toggle" aria-pressed="false" title="Show or hide auto-generated titles for pathway clusters">Off</button>
+              </div>
+              <div class="network-style" role="group" aria-label="Edge contrast">
+                <span class="field-label">Edge contrast</span>
+                <button type="button" id="edgeContrastToggle" class="style-toggle" aria-pressed="false" title="On: scale edge color and width to this view. Off: fixed absolute Jaccard width and milder colors.">Off</button>
               </div>
               <div class="network-style" role="group" aria-label="Pathway names on the graph">
                 <span class="field-label">Pathway names</span>
@@ -312,97 +339,86 @@ MDM2	-1.1"></textarea>
                 <button type="button" class="style-toggle across-edge-toggle" data-across-edges="flip" aria-pressed="false" title="Show only edges whose correlation sign flips between tissues">Sign flips</button>
                 <button type="button" class="style-toggle across-edge-toggle" data-across-edges="same" aria-pressed="false" title="Show only edges that keep the same sign across tissues">Same sign</button>
               </div>
-              <label for="layoutSelect" title="How nodes are arranged. This does not change the correlations. Clustered pulls related pathways together. Spread out is similar but looser. Seed in the center puts query pathways in the middle. Ring places every node on a circle. Grid uses even rows and columns.">Layout
+              <label for="layoutSelect" title="How nodes are arranged. This does not change the correlations. Clustered pulls related pathways together. Spread out is the same engine, but looser spacing. Seed in the center puts query pathways in the middle. Ring places every node on a circle. Grid uses even rows and columns.">Layout
                 <select id="layoutSelect" title="How nodes are arranged. This does not change the correlations.">
                   <option value="fcose" selected>Clustered (default)</option>
-                  <option value="cose">Spread out</option>
+                  <option value="cose" title="Looser clustered layout with more space between pathways">Spread out</option>
                   <option value="concentric">Seed in the center</option>
                   <option value="circle">Ring</option>
                   <option value="grid">Grid</option>
                 </select>
               </label>
+              <label for="clusterWeightSelect" title="Shared hierarchical clustering for the network and Network Heatmap. Correlation groups co-active pathways; Jaccard and overlap group pathways that share genes.">Cluster by
+                <select id="clusterWeightSelect" title="Shared hierarchical clustering for network and heatmap. Correlation = co-activity; Jaccard / overlap = gene-set similarity.">
+                  <option value="correlation" selected>Correlation (|r|)</option>
+                  <option value="jaccard">Jaccard index</option>
+                  <option value="overlap">Overlap coefficient</option>
+                </select>
+              </label>
             </div>
             </fieldset>
-            <div class="network-tools-row">
-              <button type="button" id="interestSearchButton" aria-expanded="false" aria-controls="interestGenesPanel">Search genes in network</button>
-              <button type="button" id="fitButton">Fit</button>
-              <button type="button" id="saveNetworkPngButton">Save PNG</button>
-              <button type="button" id="saveNetworkCsvButton">Export CSV</button>
-            </div>
+            </details>
           </div>
         </div>
         <p id="node-info" class="node-info"></p>
-        <div id="interestGenesPanel" class="interest-genes-panel" hidden>
-          <div class="interest-genes-panel-head">
-            <h3>Search genes in network</h3>
-            <button type="button" id="interestGenesClose">Hide</button>
-          </div>
-          <div class="interest-genes">
-            <label for="interestGenesList">Genes of interest</label>
-            <p class="hint">Paste symbols or Entrez IDs, then Apply. Matching pathways get a brown ring on the graph below. This list is independent of gene lookup used to pick seed pathways.</p>
-            <textarea id="interestGenesList" rows="4" placeholder="One per line, or comma-separated"></textarea>
-            <div class="interest-genes-actions">
-              <button type="button" id="interestGenesApply">Apply</button>
-              <button type="button" id="interestGenesFromLookup" class="text-btn">Use gene lookup list</button>
-              <button type="button" id="interestGenesClear" class="text-btn">Clear</button>
+        <div class="network-main">
+          <div class="network-visual">
+            <div id="cyWrap" class="cy-wrap">
+              <div id="cyNav" class="cy-nav" role="toolbar" aria-label="Network navigation">
+                <button type="button" id="cyZoomIn" aria-label="Zoom in">+</button>
+                <button type="button" id="cyZoomOut" aria-label="Zoom out">−</button>
+                <button type="button" id="cyFit" aria-label="Fit to view">⛶</button>
+              </div>
+              <div id="thresholdBanner" class="threshold-banner" hidden>
+                <span class="threshold-banner-icon" aria-hidden="true">i</span>
+                <p id="thresholdBannerText" role="status"></p>
+                <button type="button" id="thresholdBannerClose" aria-label="Dismiss notification">×</button>
+              </div>
+              <div id="cy"></div>
+              <div id="cyTooltip" class="cy-tooltip" hidden></div>
             </div>
-            <p id="interestGenesStatus" class="hint"></p>
+            <div id="legend" class="legend" aria-live="polite"></div>
+            <p id="classicLegendNote" class="legend-note" hidden>Red edges are positive correlation, blue negative.</p>
+            <p id="emLegendNote" class="legend-note">Red edges are positive correlation, blue negative. Edge width uses absolute Jaccard (0–1). Turn Edge contrast On to scale color and width to this view. Network and heatmap share hierarchical clusters by absolute correlation (|r|). Click a node to highlight its neighbors.</p>
+            <p id="hubmapLegendNote" class="legend-note" hidden></p>
+            <p id="interestLegendNote" class="legend-note" hidden>Brown ring: the pathway contains genes of interest.</p>
+            <p id="scoreLegendNote" class="legend-note" hidden>Node fill is pathway AUC from the gene-score test (blue = down, red = up; color scale capped at 0.25–0.75). Edge color is still GTEx correlation (red positive, blue negative). Solid edges agree with those scores; dashed edges are discordant with GTEx. Dashed does not mean the tissue rewired.</p>
           </div>
-        </div>
-        <div id="cyWrap" class="cy-wrap">
-          <div id="cyNav" class="cy-nav" role="toolbar" aria-label="Network navigation">
-            <button type="button" id="cyZoomIn" aria-label="Zoom in">+</button>
-            <button type="button" id="cyZoomOut" aria-label="Zoom out">−</button>
-            <button type="button" id="cyFit" aria-label="Fit to view">⛶</button>
-          </div>
-          <div id="thresholdBanner" class="threshold-banner" hidden>
-            <span class="threshold-banner-icon" aria-hidden="true">i</span>
-            <p id="thresholdBannerText" role="status"></p>
-            <button type="button" id="thresholdBannerClose" aria-label="Dismiss notification">×</button>
-          </div>
-          <div id="cy"></div>
-          <div id="cyTooltip" class="cy-tooltip" hidden></div>
-        </div>
-        <div id="legend" class="legend" aria-live="polite"></div>
-        <p id="classicLegendNote" class="legend-note" hidden>Red edges are positive correlation, blue negative.</p>
-        <p id="emLegendNote" class="legend-note">Red edges are positive correlation, blue negative. Click a node to highlight its neighbors.</p>
-        <p id="hubmapLegendNote" class="legend-note" hidden>Named clusters group related pathways. Red edges are positive correlation, blue negative. Click a node or a table row to highlight neighbors.</p>
-        <p id="interestLegendNote" class="legend-note" hidden>Brown ring: the pathway contains genes of interest.</p>
-        <p id="scoreLegendNote" class="legend-note" hidden>Node fill is pathway AUC from the gene-score test (blue = down, red = up; color scale capped at 0.25–0.75). Edge color is still GTEx correlation (red positive, blue negative). Solid edges agree with those scores; dashed edges are discordant with GTEx. Dashed does not mean the tissue rewired.</p>
-        <div class="graph-nodes">
-          <div class="section-head">
-            <h3>Pathways in this graph</h3>
-            <div class="graph-node-tools">
-              <span id="graphNodeMeta" class="graph-node-meta"></span>
-              <button type="button" id="graphShowAll" hidden>Show all</button>
+          <div class="graph-nodes">
+            <div class="section-head">
+              <h3>Pathways in this graph</h3>
+              <div class="graph-node-tools">
+                <span id="graphNodeMeta" class="graph-node-meta"></span>
+                <button type="button" id="graphShowAll" hidden>Show all</button>
+              </div>
             </div>
-          </div>
-          <p class="graph-node-note">Click a pathway name to select it on the network. Uncheck a row to take that node out of the graph. Linked Pathways opens the partners it connects to in this view, with correlation, p-value, and FDR. Overlap vs r plots gene overlap against co-activity for that pathway as seed (full catalog). Search below to add another catalog pathway.</p>
-          <div class="graph-add combobox">
-            <label class="field-label" for="graphAddInput">Add a pathway to the graph</label>
-            <div class="graph-add-row">
-              <input id="graphAddInput" class="group-pathway-input" type="search" placeholder="Search catalog…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="graphAddMenu">
-              <button type="button" id="graphAddButton">Add</button>
+            <p class="graph-node-note">Click a pathway name to select it on the network. Uncheck a row to take that node out of the graph. Linked Pathways opens the partners it connects to in this view. Overlap vs r plots gene overlap against co-activity.</p>
+            <div class="graph-add combobox">
+              <label class="field-label" for="graphAddInput">Add a pathway to the graph</label>
+              <div class="graph-add-row">
+                <input id="graphAddInput" class="group-pathway-input" type="search" placeholder="Search catalog…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="graphAddMenu">
+                <button type="button" id="graphAddButton">Add</button>
+              </div>
+              <ul id="graphAddMenu" class="combobox-menu" hidden></ul>
             </div>
-            <ul id="graphAddMenu" class="combobox-menu" hidden></ul>
-          </div>
-          <div class="graph-node-table-wrap">
-            <table id="graphNodeTable">
-              <thead>
-                <tr>
-                  <th scope="col">In graph</th>
-                  <th scope="col">Pathway</th>
-                  <th scope="col">Role</th>
-                  <th scope="col">Edges</th>
-                  <th scope="col">Genes</th>
-                  <th scope="col">My genes</th>
-                  <th scope="col">AUC</th>
-                  <th scope="col">Linked Pathways</th>
-                  <th scope="col">Overlap vs r</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+            <div class="graph-node-table-wrap">
+              <table id="graphNodeTable">
+                <thead>
+                  <tr>
+                    <th scope="col">In graph</th>
+                    <th scope="col">Pathway</th>
+                    <th scope="col">Role</th>
+                    <th scope="col" class="sortable-th">
+                      <button type="button" id="graphSortEdgesBtn" class="sort-th-btn" aria-sort="none">
+                        Edges <span class="sort-ind" aria-hidden="true"></span>
+                      </button>
+                    </th>
+                    <th scope="col">Details</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -414,8 +430,34 @@ MDM2	-1.1"></textarea>
             <button type="button" id="saveHeatmapPngButton">Save PNG</button>
           </div>
         </div>
+        <p class="hint">Row/column order follows the same Cluster by hierarchical clustering as the network. CanvasXpress auto-clustering is off so both views stay aligned. Turn on Cluster labels on the graph to name those groups.</p>
         <div id="heatmapWrap" class="heatmap-wrap">
           <canvas id="heatmap" width="1400" height="1100"></canvas>
+        </div>
+      </section>
+
+      <section id="pathways-section" hidden>
+        <div class="section-head">
+          <h2>Pathway table</h2>
+          <div class="table-tools">
+            <button type="button" id="exportPathwayInfoCsvButton">Export CSV</button>
+          </div>
+        </div>
+        <p class="hint">Pathways currently shown in the network. Pathway Genes and Genes of Interest use the membership catalog; Linked Pathways are partners that pass the live cutoffs.</p>
+        <div class="pathway-info-table-wrap">
+          <table id="pathwayInfoTable" class="display" style="width:100%">
+            <thead>
+              <tr>
+                <th>Pathway</th>
+                <th>Role</th>
+                <th>Edges</th>
+                <th>Pathway Genes</th>
+                <th>Genes of Interest</th>
+                <th>Linked Pathways</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
         </div>
       </section>
 
@@ -440,7 +482,7 @@ MDM2	-1.1"></textarea>
             <button type="button" id="exportAcrossCsvButton">Export CSV</button>
           </div>
         </div>
-        <p id="acrossHint" class="hint">Each row is a neighbour of the query. Each column is a tissue. Colour is correlation (r) with the query in that tissue; grey is not significant at the current FDR. Combined is the pooled network, not an average of the other columns. Unique lists each neighbour once (first tissue keeps it). Repeat lists each tissue’s top K, so a shared neighbour appears under every tissue that ranked it. The |r| cutoff controls which neighbours each tissue contributes.</p>
+        <p id="acrossHint" class="hint">Each row is a neighbour of the query. Each column is a tissue. Colour is correlation (r) with the query in that tissue; grey is not significant at FDR &lt; 0.05. Combined is the pooled network, not an average of the other columns. Unique lists each neighbour once (first tissue keeps it). Repeat lists each tissue’s top K, so a shared neighbour appears under every tissue that ranked it. The |r| cutoff controls which neighbours each tissue contributes.</p>
         <p id="acrossStatus" class="hint"></p>
         <div id="acrossHeatmapWrap" class="heatmap-wrap across-heatmap-wrap">
           <canvas id="acrossHeatmap" width="1400" height="800"></canvas>
@@ -460,7 +502,7 @@ MDM2	-1.1"></textarea>
         <p class="table-copy-note">Copy pathways lists every pathway in the current edge table. Copy genes lists the unique gene symbols from those pathways.</p>
         <table id="edgeTable" class="display" style="width:100%">
           <thead>
-            <tr><th>Pathway A</th><th>Pathway B</th><th>Correlation</th><th>p-value</th><th>FDR</th></tr>
+            <tr><th>Pathway A</th><th>Pathway B</th><th>Correlation</th><th>Overlap</th><th>Jaccard</th><th>p-value</th><th>FDR</th></tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -469,8 +511,19 @@ MDM2	-1.1"></textarea>
   </div>
 </main>
 
-<footer>
-  <p>Data served from <span id="data-base-url-display"></span></p>
+<footer class="site-footer">
+  <nav class="site-footer-nav" aria-label="Footer">
+    <a href="index.html">PCxN Explore</a>
+    <span class="site-footer-sep" aria-hidden="true">|</span>
+    <a id="footerDocsLink" href="documentation.html">Documentation</a>
+    <span class="site-footer-sep" aria-hidden="true">|</span>
+    <button type="button" id="footerAboutButton" class="text-btn">About</button>
+    <span class="site-footer-sep" aria-hidden="true">|</span>
+    <a id="footerApiLink" href="api.html">API</a>
+    <span id="footerGithubSep" class="site-footer-sep" aria-hidden="true" hidden>|</span>
+    <a id="footerGithubLink" hidden rel="noopener noreferrer" target="_blank">Source on GitHub</a>
+  </nav>
+  <p id="data-base-url-display" class="visually-hidden"></p>
 </footer>
 </div>
 
@@ -487,7 +540,7 @@ MDM2	-1.1"></textarea>
     <h2>About</h2>
     <p>The question this tool answers: which pathways correlate with the one you are studying?</p>
     <p>PCxN Explore rebuilds the old "top N neighbors" view as static files. Start from Search/Select Pathways by List/Browsing, Search/Select Pathways by Keyword, Search/Select Pathways by Gene List, or Search/Select Pathways by Gene Scores, then Build network — the page fetches each selected pathway's slice, ranks their combined topN neighbors, and draws the induced graph. Nodes are colored by which group they came from unless a gene-score test is active, in which case fill shows pathway AUC on the GTEx graph; discovered neighbors are blue when no score overlay is applied.</p>
-    <p>Sliders re-filter the current result without another fetch, using absolute correlation (|r|) and FDR. A single-pathway query will lower the correlation cutoff if fewer than Top N FDR-significant partners exist, and show a banner on the network. Click a node to highlight its neighborhood. Use Pathway names Short or Full, Size, and Font on the graph. Search genes in network opens a panel above the graph so you can overlay genes of interest (brown ring) and see the result immediately. Gene scores run a Mann–Whitney U test on the catalog, then paint AUC on nodes and mark GTEx edges solid (concordant) or dashed (discordant with GTEx). With two or more tissues, the Across tissues tab (beside the tissue tabs) offers a union network with purple dashed edges where the query–neighbour correlation reverses sign across tissues (using the same seed edges as the heatmap), plus a neighbour × tissue heatmap. Graphic options → Edges can show All, Sign flips only, or Same sign only. Rows Unique lists each neighbour once; Rows Repeat lists each tissue’s top K even when names overlap. The URL keeps the query (including every group and pathway) so you can send someone the same neighborhood.</p>
+    <p>Sliders re-filter the current result without another fetch, using absolute correlation (|r|), overlap coefficient, and Jaccard index. Neighbor selection still uses a fixed FDR &lt; 0.05 under the hood. A single-pathway query will lower the correlation cutoff if fewer than Top N FDR-significant partners exist, and show a banner on the network. Click a node to highlight its neighborhood. Use Pathway names Short or Full, Size, and Font on the graph. Search genes in network opens a panel above the graph so you can overlay genes of interest (brown ring) and see the result immediately. Gene scores run a Mann–Whitney U test on the catalog, then paint AUC on nodes and mark GTEx edges solid (concordant) or dashed (discordant with GTEx). With two or more tissues, the Across tissues tab (beside the tissue tabs) offers a union network with purple dashed edges where the query–neighbour correlation reverses sign across tissues (using the same seed edges as the heatmap), plus a neighbour × tissue heatmap. Graphic options → Edges can show All, Sign flips only, or Same sign only. Rows Unique lists each neighbour once; Rows Repeat lists each tissue’s top K even when names overlap. The URL keeps the query (including every group and pathway) so you can send someone the same neighborhood.</p>
     <button type="submit" value="close">Close</button>
   </form>
 </dialog>
@@ -526,14 +579,14 @@ MDM2	-1.1"></textarea>
   <div class="overlap-dialog-plot">
     <canvas id="overlapCanvas" width="900" height="600" aria-label="Gene overlap versus pathway co-activity"></canvas>
   </div>
-  <p id="overlapDialogHint" class="hint">Each point is another pathway. X is gene overlap with the seed (overlap coefficient). Y is co-activity r in the selected tissue. Red: strong co-activity with little or no shared genes. Blue: high gene overlap with little co-activity.</p>
+  <p id="overlapDialogHint" class="hint">Each point is another pathway partner of the seed. X is gene-set overlap; Y is co-activity r. Highlighted points are pathways linked to this seed in the current network graph.</p>
   <div class="bulk-lookup-actions">
     <button type="button" id="overlapDialogClose">Close</button>
   </div>
 </dialog>
 
 <dialog id="fromGenesDialog">
-  <h2 id="fromGenesTitle">Pathway lookup from genes</h2>
+  <h2 id="fromGenesTitle">By Genes</h2>
   <label for="fromGenesList">Gene symbols or Entrez IDs</label>
   <p class="from-genes-examples">Examples:
     <button type="button" class="text-btn from-genes-example" data-genes="CD68 ITGAM ITGAX CD14 AIF1 TYROBP FCER1G FCGR2A FCGR3A C1QA C1QB C1QC CCL2 CCL3 CCL4 CCL5 CXCL8 CXCL9 CXCL10 IL6 IL1B IL1RN TNF TLR2 TLR4 NLRP3 CASP1 SPP1 LYZ MMP9 MMP12 CTSS MSR1 MRC1 CD163 TREM2 LGALS3 S100A8 S100A9 SOCS3 STAT1 IRF8 PTGS2 SERPINE1 VCAM1 ICAM1 PTPRC CYBB CSF1R CD44">Adipose inflammation</button>,
@@ -573,7 +626,7 @@ MDM2	-1.1"></textarea>
 </dialog>
 
 <dialog id="bulkLookupDialog">
-  <h2 id="bulkLookupTitle">Keywords</h2>
+  <h2 id="bulkLookupTitle">By Pathway Keywords</h2>
   <label for="bulkLookupTerms">Search terms</label>
   <textarea id="bulkLookupTerms" rows="4" placeholder="One term per line, or comma-separated"></textarea>
   <fieldset class="bulk-mode">
@@ -602,7 +655,7 @@ MDM2	-1.1"></textarea>
 <script src="https://cdn.jsdelivr.net/npm/datatables.net@3.0.4/js/dataTables.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/datatables.net-dt@3.0.4/js/dataTables.dataTables.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvasxpress@69.6.1/src/canvasXpress.js"></script>
-<script src="config.js"></script>
-<script src="app.js?v=56"></script>
+<script src="config.js?v=2"></script>
+<script src="app.js?v=95"></script>
 </body>
 </html>

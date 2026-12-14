@@ -6,7 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="PCxN parquet lookup API (Hugging Face Space)">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;650;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=47">
+<link rel="stylesheet" href="theme-humanbase.css?v=1">
 </head>
 <body>
 
@@ -32,7 +36,7 @@
 <div class="page">
   <article class="docs">
     <h1>Parquet lookup API</h1>
-    <p>Programmatic pathway-neighbour lookup against the hosted <code>pcxn_master.parquet</code> tables. This is separate from the static Explore site, which loads small per-pathway JSON slices in the browser.</p>
+    <p>Programmatic pathway-neighbour lookup against the hosted <code>pcxn_master.parquet</code> tables. Explore can also use this API when you set <code>DATA_BACKEND</code> to <code>parquet-api</code> in <code>config.js</code>, or open the site with <code>?backend=parquet-api</code> (use <code>?backend=json</code> for the default slice fetches). Multi-background Explore data uses paths like <code>gtex/&lt;tissue&gt;/pcxn_master.parquet</code>; the Space should be pointed at the same layout. Result meta shows backend, wall time, and request count for A/B comparison.</p>
     <p>Hosted Space: <a href="https://huggingface.co/spaces/sgupta15/pcxn" rel="noopener noreferrer" target="_blank">sgupta15/pcxn</a>. Dataset: <a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">sgupta15/pcxn-explore-data</a>.</p>
 
     <h2>What it does</h2>
@@ -44,7 +48,8 @@
       <tbody>
         <tr><th scope="row">tissues</th><td>Tissue ids (list, or comma / newline-separated text). Example: <code>Blood_WholeBlood</code>.</td></tr>
         <tr><th scope="row">pathways</th><td>Catalog pathway names (list, or comma / newline-separated text). Example: <code>REACTOME_INTERFERON_GAMMA_SIGNALING</code>.</td></tr>
-        <tr><th scope="row">top_n</th><td>Maximum neighbours kept per tissue × pathway after filtering (default <code>10</code> on the Gradio tab).</td></tr>
+        <tr><th scope="row">top_n</th><td>Maximum neighbours kept per tissue × pathway after filtering (default <code>10</code> on the Gradio tab). <code>top_n ≤ 0</code> selects <strong>induced</strong> mode (edges among the listed pathways only).</td></tr>
+        <tr><th scope="row">induced</th><td>Optional boolean. When true (or when <code>top_n ≤ 0</code>), return the undirected seed–seed subgraph instead of expanding neighbors.</td></tr>
         <tr><th scope="row">corr</th><td>Minimum absolute correlation; edges with <code>|r| ≤ corr</code> are dropped (default <code>0.5</code>).</td></tr>
         <tr><th scope="row">fdr</th><td>FDR cutoff (default <code>0.01</code>). Rows must pass the parquet FDR column used by the Space.</td></tr>
       </tbody>
@@ -100,6 +105,7 @@ print(result)</code></pre>
       <li>Tissue ids and pathway names must match the Explore catalog (same strings as on the website).</li>
       <li>The Space may sleep or hit Hugging Face runtime limits; retry if a call fails after idle time.</li>
       <li>Interactive form: open the Space and use the <strong>Parquet Lookup</strong> tab.</li>
+      <li>Explore’s <code>parquet-api</code> mode uses this batch route: Top N = 0 → one induced call per tissue; Top N &gt; 0 → neighbor lookup then an induced call among seeds ∪ neighbors. Timing appears in the result summary and as <code>[pcxn] query timing</code>. Compare with <code>?backend=json</code>.</li>
     </ul>
   </article>
 </div>
