@@ -54,9 +54,18 @@ python scripts/prepare_pcxn_dataset.py \
 python scripts/prepare_pcxn_dataset.py \
   --input-dir data \
   --output-dir output \
+  --background-id gtex \
+  --background-label GTEx \
   --slice-format json \
   --sort-by abs_correlation
 ```
+
+Inputs must include **`Overlap.Coefficient`** and **`Jaccard.Index`** on every
+edge row; they are stored as `overlap_coefficient` / `jaccard_index` in
+slices and `pcxn_master.parquet`. When regenerating TSVs from `.bin` runs,
+`convert_bin_to_tsv.py` forwards those two columns from
+`combined_estimates/pathway_estimates.tsv` onto every tissue file (they are
+gene-set metrics and identical across tissues).
 
 After generating `output/`, tag each pathway with a `collection`/`source_db`
 facet (see [tag_pathway_collections.py](tag_pathway_collections.py) for the
@@ -66,16 +75,32 @@ classifier rules) - `explore-site/`'s collection filter reads these fields:
 python scripts/tag_pathway_collections.py --output-dir output
 ```
 
-Each input file is treated as one tissue (id derived from the filename by
-stripping `_pathway_estimates` - configurable via `--tissue-suffix`) and
-processed into its own subtree:
+Then add human-readable **`display_name`** fields on every tissue
+`pathway_index.json` (systematic `pathway_name` / edge keys are unchanged).
+Curated typography lives under `resources/pathway_display_names/`; optional
+Reactome/KEGG refs improve capitalisation (R1):
+
+```bash
+bash scripts/fetch_pathway_display_refs.sh   # once; skip to use rule-based names only
+python scripts/apply_pathway_display_names.py --output-dir output
+# optional inspection table:
+# python scripts/apply_pathway_display_names.py --output-dir output --write-tsv
+```
+
+Each input file is one tissue under an **expression background** (default
+`gtex`). Ids are stable path segments; edit **`labels.json`** for background
+display names without rebuilding data:
 
 ```
 output/
-  <tissue_id>/pcxn_master.parquet
-  <tissue_id>/pathways/<pathway_id>.json   (or .parquet, via --slice-format)
-  <tissue_id>/pathway_index.json
-  tissues_index.json                        <- manifest of all tissues
+  catalogs_index.json
+  labels.json
+  gene_membership.json              <- shared across backgrounds (place manually)
+  gtex/
+    tissues_index.json
+    <tissue_id>/pcxn_master.parquet
+    <tissue_id>/pathways/<pathway_id>.json
+    <tissue_id>/pathway_index.json
 ```
 
 The script logs progress per phase (ingest -> shuffle, per-bucket

@@ -110,13 +110,33 @@ def main(argv=None) -> int:
     if args.pathway_index:
         targets.extend(args.pathway_index)
     if args.output_dir:
-        manifest_path = args.output_dir / "tissues_index.json"
-        if not manifest_path.exists():
-            raise SystemExit(f"No tissues_index.json found under {args.output_dir}")
-        with open(manifest_path, encoding="utf-8") as fh:
-            manifest = json.load(fh)
-        for tissue in manifest["tissues"]:
-            targets.append(args.output_dir / tissue["pathway_index"])
+        root = args.output_dir
+        catalogs_path = root / "catalogs_index.json"
+        legacy_manifest = root / "tissues_index.json"
+        manifests: List[Path] = []
+        if catalogs_path.exists():
+            with open(catalogs_path, encoding="utf-8") as fh:
+                catalogs = json.load(fh)
+            for bg in catalogs.get("backgrounds") or []:
+                rel = bg.get("tissues_index")
+                if rel:
+                    manifests.append(root / rel)
+        elif legacy_manifest.exists():
+            # Flat legacy layout, or a single background folder (…/gtex).
+            manifests.append(legacy_manifest)
+        else:
+            raise SystemExit(
+                f"No catalogs_index.json or tissues_index.json found under {root}"
+            )
+        for manifest_path in manifests:
+            if not manifest_path.exists():
+                logger.error("Missing tissues index, skipping: %s", manifest_path)
+                continue
+            with open(manifest_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            base = manifest_path.parent
+            for tissue in manifest.get("tissues") or []:
+                targets.append(base / tissue["pathway_index"])
     if not targets:
         raise SystemExit("Pass --output-dir and/or --pathway-index.")
 

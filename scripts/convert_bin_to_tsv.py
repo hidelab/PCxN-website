@@ -14,7 +14,9 @@ several real runs, e.g. `pcxn_v2/output/mac_run/<geneset_build>/`):
                                         complete Pathway.A/B/PathCor/p.value/
                                         p.adj TSV (pcxn_02_combine.R's output)
                                         AND the pairing/row-order key every
-                                        .bin file below shares
+                                        .bin file below shares. Also carries
+                                        gene-set Overlap.Coefficient /
+                                        Jaccard.Index (same for every tissue).
       mean_pcor2_barcode_tables/
         <tissue>_estimate.bin        <- one triplet of headerless raw
         <tissue>_pvalue.bin             little-endian float64 arrays per
@@ -25,11 +27,12 @@ several real runs, e.g. `pcxn_v2/output/mac_run/<geneset_build>/`):
 The `.bin` files carry no pathway names or header of any kind - just the
 raw values, in the same row order as `combined_estimates/pathway_estimates.tsv`.
 This script uses that TSV's Pathway.A/Pathway.B columns as the shared
-pairing key for every tissue's `.bin` triplet (joined by position), copies
-the combined TSV through as-is, and computes each tissue's own BH-FDR from
-its own p-values (pcxn_02_combine.R only ever computes p.adj at its later
-multi-experiment combine stage, so a single experiment-level `_pvalue.bin`
-has no p.adj of its own).
+pairing key for every tissue's `.bin` triplet (joined by position), forwards
+Overlap.Coefficient / Jaccard.Index onto every tissue TSV (gene-set metrics,
+identical across tissues), copies the combined TSV through as-is, and
+computes each tissue's own BH-FDR from its own p-values (pcxn_02_combine.R
+only ever computes p.adj at its later multi-experiment combine stage, so a
+single experiment-level `_pvalue.bin` has no p.adj of its own).
 
 Usage:
     python scripts/convert_bin_to_tsv.py --input-dir /path/to/run_dir --output-dir data
@@ -45,7 +48,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Tuple
 
 import numpy as np
 import polars as pl
@@ -62,6 +65,14 @@ PER_TISSUE_SUBDIR = "mean_pcor2_barcode_tables"
 # still works.
 PATHWAY_A_CANDIDATES = ["pathway_a", "pathwaya", "pathway1", "pathwayasource", "sourcepathway", "nodea", "source"]
 PATHWAY_B_CANDIDATES = ["pathway_b", "pathwayb", "pathway2", "pathwaybtarget", "targetpathway", "nodeb", "target"]
+
+# Required on combined_estimates/pathway_estimates.tsv; forwarded unchanged onto
+# every tissue TSV so prepare_pcxn_dataset.py can ingest them. Dest names match
+# the R-style headers prepare expects (Overlap.Coefficient / Jaccard.Index).
+REQUIRED_OVERLAP_COLUMNS: List[Tuple[str, List[str]]] = [
+    ("Overlap.Coefficient", ["overlapcoefficient", "overlap_coefficient", "overlap"]),
+    ("Jaccard.Index", ["jaccardindex", "jaccard_index", "jaccard"]),
+]
 
 
 def _normalize_header(name: str) -> str:
@@ -81,12 +92,47 @@ def resolve_pair_columns(header: List[str]):
     return find(PATHWAY_A_CANDIDATES, "pathway_a"), find(PATHWAY_B_CANDIDATES, "pathway_b")
 
 
+def resolve_overlap_columns(header: List[str]) -> List[Tuple[str, str]]:
+    """Return [(source_header, dest_name), ...] for required overlap metrics."""
+    normalized = {_normalize_header(h): h for h in header}
+    resolved: List[Tuple[str, str]] = []
+    for dest, aliases in REQUIRED_OVERLAP_COLUMNS:
+        candidates = [_normalize_header(dest)] + [_normalize_header(a) for a in aliases]
+        found = None
+        for key in candidates:
+            if key in normalized:
+                found = normalized[key]
+                break
+        if found is None:
+            raise SystemExit(
+                f"Required column {dest!r} not found in {COMBINED_FILENAME}'s header: {header}. "
+                "Gene-set overlap metrics live on the combined TSV and are forwarded to every "
+                "tissue file; regenerate combined_estimates or ensure Overlap.Coefficient and "
+                "Jaccard.Index are present."
+            )
+        resolved.append((found, dest))
+    return resolved
+
+
 def load_pairs(path: Path) -> pl.DataFrame:
+    """Load Pathway.A/B plus Overlap.Coefficient / Jaccard.Index from combined TSV."""
     header = pl.read_csv(path, separator="\t", n_rows=0).columns
     a_col, b_col = resolve_pair_columns(header)
+    overlap_cols = resolve_overlap_columns(header)
     logger.info("Pairing key %s: using %r as Pathway.A, %r as Pathway.B", path, a_col, b_col)
-    lf = pl.scan_csv(path, separator="\t", schema_overrides={a_col: pl.Utf8, b_col: pl.Utf8})
-    return lf.select([pl.col(a_col).alias("Pathway.A"), pl.col(b_col).alias("Pathway.B")]).collect()
+    logger.info(
+        "Forwarding gene-set overlap columns: %s",
+        ", ".join(f"{src} -> {dest}" for src, dest in overlap_cols),
+    )
+    schema_overrides = {a_col: pl.Utf8, b_col: pl.Utf8}
+    lf = pl.scan_csv(path, separator="\t", schema_overrides=schema_overrides)
+    select_exprs = [
+        pl.col(a_col).alias("Pathway.A"),
+        pl.col(b_col).alias("Pathway.B"),
+    ]
+    for src, dest in overlap_cols:
+        select_exprs.append(pl.col(src).alias(dest))
+    return lf.select(select_exprs).collect()
 
 
 def read_bin_values(path: Path) -> np.ndarray:
@@ -177,6 +223,10 @@ def process_tissue(tissue: str, mean_pcor_dir: Path, pairs_df: pl.DataFrame, out
         statistic = read_bin_values(statistic_path)
         require_matching_length(str(statistic_path), statistic, n_pairs)
         data["statistic"] = statistic.astype(np.float32)
+
+    # Gene-set overlap is tissue-independent; same values for every tissue row.
+    for dest, _aliases in REQUIRED_OVERLAP_COLUMNS:
+        data[dest] = pairs_df[dest]
 
     out_df = pl.DataFrame(data)
     suffix = ".tsv.gz" if gzip_output else ".tsv"

@@ -5,23 +5,23 @@ co-expression edge lists - one per tissue - into the artifacts needed for the
 web deployment architecture. Each input file is processed fully independently
 into its own subtree:
 
-  <output-dir>/<tissue_id>/pcxn_master.parquet
+  <output-dir>/<background_id>/<tissue_id>/pcxn_master.parquet
                            - single canonical archive (ZSTD), bidirectional,
                              for bulk download / DuckDB / containerized querying.
-  <output-dir>/<tissue_id>/pathways/<id>.json|parquet
+  <output-dir>/<background_id>/<tissue_id>/pathways/<id>.json|parquet
                            - one small file per pathway holding its full edge
-                             neighborhood, sorted by significance, for R2 /
-                             Cloudflare Worker serving at a deterministic key
-                             (R2 key convention: <tissue_id>/pathways/<id>.json).
-  <output-dir>/<tissue_id>/pathway_index.json
-                           - lightweight per-tissue directory (id, name, edge
-                             counts, min/max correlation) for frontend
-                             autocomplete and routing.
-  <output-dir>/tissues_index.json
-                           - top-level manifest listing every tissue (id,
-                             source file, pathway/edge counts, and paths to
-                             its own pcxn_master.parquet / pathway_index.json)
-                             for a frontend tissue picker.
+                             neighborhood (incl. overlap_coefficient /
+                             jaccard_index), sorted by significance.
+  <output-dir>/<background_id>/<tissue_id>/pathway_index.json
+                           - lightweight per-tissue directory for autocomplete.
+  <output-dir>/<background_id>/tissues_index.json
+                           - tissues for this expression background.
+  <output-dir>/catalogs_index.json
+                           - list of backgrounds + pointers to tissues indexes,
+                             shared gene_membership, and labels.json.
+  <output-dir>/labels.json
+                           - optional display names for backgrounds/tissues
+                             (stable ids unchanged; edit labels without rebuild).
 
 Each input filename is expected to look like ``<tissue>_pathway_estimates.tsv``
 (or ``.tsv.gz``); the tissue id is derived by stripping that known suffix (see
@@ -89,6 +89,14 @@ COLUMN_ALIASES = {
     "fdr": ["fdr", "padj", "qvalue", "adjp", "adjustedp"],
 }
 
+# Required gene-set overlap metrics on every input TSV (R-style source names →
+# stable snake_case names in JSON slices / master parquet).
+REQUIRED_OVERLAP_COLUMNS = [
+    ("Overlap.Coefficient", "overlap_coefficient"),
+    ("Jaccard.Index", "jaccard_index"),
+]
+OVERLAP_OUTPUT_COLS = [dest for _, dest in REQUIRED_OVERLAP_COLUMNS]
+
 
 def _normalize_header(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
@@ -134,7 +142,24 @@ class ColumnMap:
     correlation: str
     p_value: str
     fdr: str
-    extra: List[str] = field(default_factory=list)
+    # (source_header_name, output_column_name) pairs carried through untouched
+    # aside from float32 cast for known overlap metrics.
+    extra: List[Tuple[str, str]] = field(default_factory=list)
+
+
+def _resolve_header_name(header: List[str], preferred: str, aliases: Optional[List[str]] = None) -> Optional[str]:
+    """Return the actual header string matching preferred name or aliases."""
+    if preferred in header:
+        return preferred
+    normalized = {_normalize_header(h): h for h in header}
+    key = _normalize_header(preferred)
+    if key in normalized:
+        return normalized[key]
+    for cand in aliases or []:
+        k = _normalize_header(cand)
+        if k in normalized:
+            return normalized[k]
+    return None
 
 
 def resolve_columns(header: List[str], args: argparse.Namespace) -> ColumnMap:
@@ -170,10 +195,27 @@ def resolve_columns(header: List[str], args: argparse.Namespace) -> ColumnMap:
             )
         resolved[canon] = found
 
-    extra = [c.strip() for c in (args.extra_cols or "").split(",") if c.strip()]
-    for c in extra:
+    extra: List[Tuple[str, str]] = []
+    used_sources = set()
+    for preferred, dest in REQUIRED_OVERLAP_COLUMNS:
+        src = _resolve_header_name(header, preferred)
+        if src is None:
+            raise ValueError(
+                f"Required column {preferred!r} (output as {dest!r}) not found in input header: {header}. "
+                "New PCxN edge TSVs must include Overlap.Coefficient and Jaccard.Index."
+            )
+        extra.append((src, dest))
+        used_sources.add(src)
+
+    for c in [x.strip() for x in (args.extra_cols or "").split(",") if x.strip()]:
         if c not in header:
             raise ValueError(f"--extra-cols column {c!r} not found in input header: {header}")
+        if c in used_sources:
+            continue
+        # Keep optional extras under a filesystem/JSON-safe name.
+        dest = re.sub(r"[^A-Za-z0-9_]+", "_", c).strip("_").lower() or "extra"
+        extra.append((c, dest))
+        used_sources.add(c)
 
     logger.info("Resolved columns: %s (extra=%s)", resolved, extra)
     return ColumnMap(**resolved, extra=extra)
@@ -261,18 +303,23 @@ def symmetrize_and_cast(batch: pa.RecordBatch, colmap: ColumnMap, metrics: Metri
         colmap.p_value: "_raw_p_value",
         colmap.fdr: "_raw_fdr",
     }
+    for src, dest in colmap.extra:
+        rename_map[src] = dest
     df = df.rename(rename_map)
-    keep = ["pathway_a", "pathway_b", "correlation", "_raw_p_value", "_raw_fdr"] + colmap.extra
+    extra_dests = [dest for _, dest in colmap.extra]
+    keep = ["pathway_a", "pathway_b", "correlation", "_raw_p_value", "_raw_fdr"] + extra_dests
+    cast_extras = [pl.col(c).cast(pl.Float32) for c in extra_dests]
     df = df.select(keep).with_columns(
         [
             pl.col("pathway_a").cast(pl.Utf8),
             pl.col("pathway_b").cast(pl.Utf8),
             pl.col("correlation").cast(pl.Float32),
         ]
+        + cast_extras
         + _metric_exprs(metrics)
     )
     metric_cols = [metrics.p_value_col, metrics.fdr_col]
-    df = df.select(["pathway_a", "pathway_b", "correlation"] + metric_cols + colmap.extra)
+    df = df.select(["pathway_a", "pathway_b", "correlation"] + metric_cols + extra_dests)
 
     swapped = df.select(
         [
@@ -280,7 +327,7 @@ def symmetrize_and_cast(batch: pa.RecordBatch, colmap: ColumnMap, metrics: Metri
             pl.col("pathway_a").alias("pathway_b"),
             pl.col("correlation"),
             *[pl.col(c) for c in metric_cols],
-            *[pl.col(c) for c in colmap.extra],
+            *[pl.col(c) for c in extra_dests],
         ]
     )
     return pl.concat([df, swapped], how="vertical")
@@ -375,7 +422,7 @@ def ingest_and_shuffle(
 
 def write_json_slice(path: Path, gdf: pl.DataFrame, metric_cols: List[str], extra_cols: List[str]) -> None:
     cols = ["pathway_b", "correlation"] + metric_cols + extra_cols
-    float_cols = {"correlation"} | set(metric_cols)
+    float_cols = {"correlation"} | set(metric_cols) | set(OVERLAP_OUTPUT_COLS) | set(extra_cols)
     columns = {c: gdf[c].to_list() for c in cols}
     edges = []
     n = gdf.height
@@ -568,7 +615,22 @@ def parse_args(argv=None) -> argparse.Namespace:
         help="Suffix stripped from each filename stem to derive the tissue id "
         "(e.g. 'combined_pathway_estimates.tsv' -> tissue id 'combined')",
     )
-    p.add_argument("--output-dir", required=True, type=Path, help="Root directory to write per-tissue outputs + tissues_index.json into")
+    p.add_argument(
+        "--output-dir",
+        required=True,
+        type=Path,
+        help="Catalog root: writes <background_id>/… tissues, plus catalogs_index.json and labels.json",
+    )
+    p.add_argument(
+        "--background-id",
+        default="gtex",
+        help="Expression-background id (stable path segment under output-dir; default gtex)",
+    )
+    p.add_argument(
+        "--background-label",
+        default=None,
+        help="Optional display label seeded into labels.json for this background",
+    )
     p.add_argument("--slice-format", choices=["json", "parquet"], default="json")
 
     p.add_argument("--col-pathway-a", default=None, help="Override auto-detected pathway_a column name")
@@ -576,7 +638,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--col-correlation", default=None, help="Override auto-detected correlation column name")
     p.add_argument("--col-pvalue", default=None, help="Override auto-detected p_value column name")
     p.add_argument("--col-fdr", default=None, help="Override auto-detected fdr column name")
-    p.add_argument("--extra-cols", default="", help="Comma-separated extra columns to carry through untouched (e.g. layer,weight)")
+    p.add_argument(
+        "--extra-cols",
+        default="",
+        help="Additional passthrough columns beyond required Overlap.Coefficient / Jaccard.Index",
+    )
 
     p.add_argument("--num-buckets", type=int, default=256, help="Hash-partition fan-out for the shuffle phase; raise for larger inputs")
     p.add_argument("--batch-size-mb", type=int, default=64, help="Approx. CSV read block size per streaming batch")
@@ -668,6 +734,7 @@ def run_pipeline_for_tissue(tissue_id: str, input_path: Path, output_dir: Path, 
     master_schema = pq.read_schema(str(bucket_files[0]))
     master_writer = pq.ParquetWriter(str(master_path), master_schema, compression="zstd")
     try:
+        extra_dests = [dest for _, dest in colmap.extra]
         index, total_master_rows, total_dupes_removed = process_buckets(
             tmp_dir,
             args.num_buckets,
@@ -677,7 +744,7 @@ def run_pipeline_for_tissue(tissue_id: str, input_path: Path, output_dir: Path, 
             args.sort_by,
             metrics,
             args.max_edges_per_slice,
-            colmap.extra,
+            extra_dests,
         )
     finally:
         master_writer.close()
@@ -698,7 +765,10 @@ def run_pipeline_for_tissue(tissue_id: str, input_path: Path, output_dir: Path, 
             "correlation": "correlation",
             "p_value": metrics.p_value_col,
             "fdr": metrics.fdr_col,
+            "overlap_coefficient": "overlap_coefficient",
+            "jaccard_index": "jaccard_index",
         },
+        "background_id": getattr(args, "background_id", None),
         "total_pathways": len(index),
         "total_edges": total_master_rows,
         "pathways": [index[k] for k in sorted(index.keys())],
@@ -735,9 +805,10 @@ def run_pipeline_for_tissue(tissue_id: str, input_path: Path, output_dir: Path, 
     }
 
 
-def write_tissue_manifest(path: Path, entries: List[dict], pretty: bool) -> None:
+def write_tissue_manifest(path: Path, entries: List[dict], pretty: bool, background_id: str) -> None:
     payload = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "background_id": background_id,
         "total_tissues": len(entries),
         "tissues": sorted(entries, key=lambda e: e["tissue_id"]),
     }
@@ -749,25 +820,108 @@ def write_tissue_manifest(path: Path, entries: List[dict], pretty: bool) -> None
     logger.info("Wrote tissue manifest: %s (%d tissues)", path, len(entries))
 
 
+def update_catalogs_index(catalog_root: Path, background_id: str, tissue_count: int, pretty: bool) -> None:
+    path = catalog_root / "catalogs_index.json"
+    if path.exists():
+        with open(path, encoding="utf-8") as fh:
+            payload = json.load(fh)
+    else:
+        payload = {
+            "default_background": background_id,
+            "gene_membership": "gene_membership.json",
+            "labels": "labels.json",
+            "backgrounds": [],
+        }
+    payload["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    if not payload.get("default_background"):
+        payload["default_background"] = background_id
+    payload.setdefault("gene_membership", "gene_membership.json")
+    payload.setdefault("labels", "labels.json")
+    backgrounds = [b for b in payload.get("backgrounds") or [] if b.get("background_id") != background_id]
+    backgrounds.append(
+        {
+            "background_id": background_id,
+            "tissues_index": f"{background_id}/tissues_index.json",
+            "total_tissues": tissue_count,
+        }
+    )
+    backgrounds.sort(key=lambda b: b["background_id"])
+    payload["backgrounds"] = backgrounds
+    with open(path, "w", encoding="utf-8") as fh:
+        if pretty:
+            json.dump(payload, fh, indent=2)
+        else:
+            json.dump(payload, fh, separators=(",", ":"))
+    logger.info("Updated catalogs index: %s (%d background(s))", path, len(backgrounds))
+
+
+def ensure_labels_json(
+    catalog_root: Path,
+    background_id: str,
+    background_label: Optional[str],
+    tissue_ids: List[str],
+    pretty: bool,
+) -> None:
+    """Create or merge labels.json without overwriting existing custom labels."""
+    path = catalog_root / "labels.json"
+    if path.exists():
+        with open(path, encoding="utf-8") as fh:
+            payload = json.load(fh)
+    else:
+        payload = {"backgrounds": {}, "tissues": {}}
+    payload.setdefault("backgrounds", {})
+    payload.setdefault("tissues", {})
+    bg = payload["backgrounds"].setdefault(background_id, {})
+    if background_label and not bg.get("label"):
+        bg["label"] = background_label
+    elif not bg.get("label"):
+        bg["label"] = background_id
+    if not bg.get("short_label"):
+        bg["short_label"] = bg.get("label") or background_id
+    for tissue_id in tissue_ids:
+        key = f"{background_id}/{tissue_id}"
+        entry = payload["tissues"].setdefault(key, {})
+        if not entry.get("label"):
+            # Humanize combined; leave other ids as-is until curated.
+            entry["label"] = "Combined (all tissues)" if tissue_id == "combined" else tissue_id
+    with open(path, "w", encoding="utf-8") as fh:
+        if pretty:
+            json.dump(payload, fh, indent=2)
+        else:
+            json.dump(payload, fh, separators=(",", ":"))
+    logger.info("Updated labels file: %s", path)
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=getattr(logging, args.log_level.upper()), format="%(asctime)s %(levelname)s %(message)s")
 
-    output_root: Path = args.output_dir
-    output_root.mkdir(parents=True, exist_ok=True)
+    background_id = slugify(args.background_id or "gtex")
+    if not background_id:
+        raise SystemExit("--background-id resolved to an empty id")
+
+    catalog_root: Path = args.output_dir
+    catalog_root.mkdir(parents=True, exist_ok=True)
+    background_root = catalog_root / background_id
+    background_root.mkdir(parents=True, exist_ok=True)
 
     input_paths = resolve_input_paths(args)
     tissue_inputs = build_tissue_inputs(input_paths, args.tissue_suffix)
-    logger.info("Discovered %d tissue file(s): %s", len(tissue_inputs), [t for t, _ in tissue_inputs])
+    logger.info(
+        "Background %r — discovered %d tissue file(s): %s",
+        background_id,
+        len(tissue_inputs),
+        [t for t, _ in tissue_inputs],
+    )
 
     manifest_entries = []
     overall_ok = True
     for tissue_id, input_path in tissue_inputs:
         logger.info("=" * 70)
-        logger.info("TISSUE: %s  (source: %s)", tissue_id, input_path)
+        logger.info("BACKGROUND: %s  TISSUE: %s  (source: %s)", background_id, tissue_id, input_path)
         logger.info("=" * 70)
         try:
-            summary = run_pipeline_for_tissue(tissue_id, input_path, output_root / tissue_id, args)
+            summary = run_pipeline_for_tissue(tissue_id, input_path, background_root / tissue_id, args)
             manifest_entries.append(summary)
             if not summary["validation_passed"]:
                 overall_ok = False
@@ -775,7 +929,20 @@ def main(argv=None) -> int:
             logger.exception("Tissue %r failed - skipping", tissue_id)
             overall_ok = False
 
-    write_tissue_manifest(output_root / "tissues_index.json", manifest_entries, args.pretty_index)
+    write_tissue_manifest(
+        background_root / "tissues_index.json",
+        manifest_entries,
+        args.pretty_index,
+        background_id,
+    )
+    update_catalogs_index(catalog_root, background_id, len(manifest_entries), args.pretty_index)
+    ensure_labels_json(
+        catalog_root,
+        background_id,
+        args.background_label,
+        [t for t, _ in tissue_inputs],
+        args.pretty_index,
+    )
 
     return 0 if overall_ok else 1
 

@@ -1,0 +1,16 @@
+{
+  "backgrounds": {
+    "gtex": {
+      "label": "GTEx",
+      "short_label": "GTEx"
+    }
+  },
+  "tissues": {
+    "gtex/combined": {
+      "label": "Combined (all tissues)"
+    },
+    "gtex/Blood_WholeBlood": {
+      "label": "Whole blood"
+    }
+  }
+}

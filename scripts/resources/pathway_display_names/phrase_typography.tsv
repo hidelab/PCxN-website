@@ -1,0 +1,12 @@
+# Phrase-level typography, applied to the assembled rule-based name (R2 only).
+# Whole-word, case-sensitive replacement. Typography only - never changes wording.
+# phrase<TAB>replacement
+SARS COV 2	SARS-CoV-2
+SARS COV 1	SARS-CoV-1
+MERS COV	MERS-CoV
+COVID 19	COVID-19
+N glycan	N-glycan
+O glycan	O-glycan
+N GLYCAN	N-glycan
+NF KB	NF-kB
+NF KAPPAB	NF-kB

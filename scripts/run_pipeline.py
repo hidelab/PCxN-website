@@ -76,6 +76,9 @@ def build_website_etl_args(cfg: Dict[str, Any]) -> List[str]:
     if cfg.get("tissue_suffix"):
         args += ["--tissue-suffix", str(cfg["tissue_suffix"])]
     args += ["--output-dir", str(cfg["output_dir"])]
+    args += ["--background-id", str(cfg.get("background_id", "gtex"))]
+    if cfg.get("background_label"):
+        args += ["--background-label", str(cfg["background_label"])]
     args += ["--slice-format", str(cfg.get("slice_format", "json"))]
 
     for key, flag in [
