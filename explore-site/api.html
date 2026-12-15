@@ -36,76 +36,94 @@
 <div class="page">
   <article class="docs">
     <h1>Parquet lookup API</h1>
-    <p>Programmatic pathway-neighbour lookup against the hosted <code>pcxn_master.parquet</code> tables. Explore can also use this API when you set <code>DATA_BACKEND</code> to <code>parquet-api</code> in <code>config.js</code>, or open the site with <code>?backend=parquet-api</code> (use <code>?backend=json</code> for the default slice fetches). Multi-background Explore data uses paths like <code>gtex/&lt;tissue&gt;/pcxn_master.parquet</code>; the Space should be pointed at the same layout. Result meta shows backend, wall time, and request count for A/B comparison.</p>
-    <p>Hosted Space: <a href="https://huggingface.co/spaces/sgupta15/pcxn" rel="noopener noreferrer" target="_blank">sgupta15/pcxn</a>. Dataset: <a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">sgupta15/pcxn-explore-data</a>.</p>
+    <p>Programmatic pathway-neighbour lookup against the hosted <code>pcxn_master.parquet</code> tables on Hugging Face. Explore can use this API when you set <code>DATA_BACKEND</code> to <code>parquet-api</code> in <code>config.js</code>, or open the site with <code>?backend=parquet-api</code> (default Explore mode is JSON slices via <code>?backend=json</code>).</p>
+    <p>Hosted Space: <a href="https://huggingface.co/spaces/sgupta15/pcxn" rel="noopener noreferrer" target="_blank">sgupta15/pcxn</a>. Dataset bucket: <a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">sgupta15/pcxn-explore-data</a> (<code>…/buckets/sgupta15/pcxn-explore-data/resolve</code>). Parquet paths look like <code>gtex/&lt;tissue&gt;/pcxn_master.parquet</code> or <code>tcgaprimary/&lt;tissue&gt;/pcxn_master.parquet</code>.</p>
+    <p>This page documents the <strong>parquet</strong> route only (<code>POST /api/parquet-batch</code> and Gradio <code>/lookup_parquet_multi</code>). Interactive form: open the Space → <strong>Parquet Lookup</strong> tab.</p>
 
     <h2>What it does</h2>
-    <p>Given one or more tissues and pathways, return edges that pass absolute correlation (<code>|r|</code>) and FDR cutoffs, ordered by <code>|r|</code>. Multi-tissue and multi-pathway queries are supported in one call.</p>
+    <p>Given one or more expression backgrounds, tissues, and pathways, return edges that pass absolute correlation (<code>|r|</code>) and FDR cutoffs, ordered by <code>|r|</code>. Multi-background, multi-tissue, and multi-pathway queries are supported in one call. FDR filtering uses the parquet <code>neg_log10_fdr</code> column when present (<code>neg_log10_fdr &gt; −log10(fdr)</code>), otherwise a raw <code>fdr</code> column.</p>
     <p>Custom geneset correlation is not part of this API yet.</p>
 
     <h2>Parameters</h2>
     <table>
       <tbody>
-        <tr><th scope="row">tissues</th><td>Tissue ids (list, or comma / newline-separated text). Example: <code>Blood_WholeBlood</code>.</td></tr>
+        <tr><th scope="row">background / backgrounds</th><td>Expression background id(s). Use a single string <code>background</code>, or a list <code>backgrounds</code>. Supported: <code>gtex</code>, <code>tcgaprimary</code>. Default <code>gtex</code> when omitted.</td></tr>
+        <tr><th scope="row">tissues</th><td>Tissue ids (list, or comma / newline-separated text). Optional <code>background/tissue</code> prefixes are stripped. Examples: <code>Blood_WholeBlood</code>, <code>BRCA</code>, <code>combined</code>.</td></tr>
         <tr><th scope="row">pathways</th><td>Catalog pathway names (list, or comma / newline-separated text). Example: <code>REACTOME_INTERFERON_GAMMA_SIGNALING</code>.</td></tr>
-        <tr><th scope="row">top_n</th><td>Maximum neighbours kept per tissue × pathway after filtering (default <code>10</code> on the Gradio tab). <code>top_n ≤ 0</code> selects <strong>induced</strong> mode (edges among the listed pathways only).</td></tr>
-        <tr><th scope="row">induced</th><td>Optional boolean. When true (or when <code>top_n ≤ 0</code>), return the undirected seed–seed subgraph instead of expanding neighbors.</td></tr>
+        <tr><th scope="row">top_n</th><td>Maximum neighbours kept per tissue × pathway after filtering. REST schema default <code>5</code>; Gradio Parquet tab default <code>10</code>. <code>top_n ≤ 0</code> selects <strong>induced</strong> mode (edges among the listed pathways only).</td></tr>
+        <tr><th scope="row">induced</th><td>Optional boolean (default <code>false</code>). When true (or when <code>top_n ≤ 0</code>), return the undirected seed–seed subgraph instead of expanding neighbors.</td></tr>
         <tr><th scope="row">corr</th><td>Minimum absolute correlation; edges with <code>|r| ≤ corr</code> are dropped (default <code>0.5</code>).</td></tr>
-        <tr><th scope="row">fdr</th><td>FDR cutoff (default <code>0.01</code>). Rows must pass the parquet FDR column used by the Space.</td></tr>
+        <tr><th scope="row">fdr</th><td>FDR cutoff (default <code>0.01</code>).</td></tr>
       </tbody>
     </table>
 
     <h2>Python (Gradio client)</h2>
-    <p>Install <code>gradio_client</code>, then call the parquet endpoint by name:</p>
+    <p>Install <code>gradio_client</code>, then call the parquet endpoint. Argument order matches the Space UI: tissues, pathways, top_n, corr, fdr, induced, backgrounds.</p>
     <pre><code>from gradio_client import Client
 
 client = Client("sgupta15/pcxn")
 result = client.predict(
-    "Blood_WholeBlood",
-    "REACTOME_INTERFERON_GAMMA_SIGNALING",
-    10,      # top_n
-    0.5,     # |r|
-    0.01,    # FDR
+    ["Blood_WholeBlood"],                          # tissues
+    "REACTOME_INTERFERON_GAMMA_SIGNALING",         # pathways
+    10,                                            # top_n
+    0.5,                                           # |r|
+    0.01,                                          # FDR
+    False,                                         # induced
+    ["gtex"],                                      # backgrounds
     api_name="/lookup_parquet_multi",
 )
 print(result)</code></pre>
-    <p>You can pass several tissues or pathways as comma- or newline-separated strings, or as Python lists (the Space normalizes both).</p>
+    <p>Multi-tissue / multi-pathway / multi-background example:</p>
     <pre><code>result = client.predict(
-    "Blood_WholeBlood,Brain_BrainCortex",
+    ["Blood_WholeBlood", "Brain_BrainCortex"],
     "REACTOME_INTERFERON_GAMMA_SIGNALING\nBIOCARTA_NFKB_PATHWAY",
     10,
     0.5,
     0.01,
+    False,
+    ["gtex", "tcgaprimary"],
     api_name="/lookup_parquet_multi",
 )</code></pre>
+    <p>The Space normalizes comma- or newline-separated strings as well as Python lists.</p>
 
     <h2>HTTP (REST)</h2>
-    <p>The same Space also exposes a FastAPI route on the Space host. Prefer the Gradio client if you already use Hugging Face Spaces; use REST for plain <code>curl</code> / <code>fetch</code>.</p>
     <p><strong>POST</strong> <code>https://sgupta15-pcxn.hf.space/api/parquet-batch</code></p>
     <pre><code>curl -s -X POST "https://sgupta15-pcxn.hf.space/api/parquet-batch" \
   -H "Content-Type: application/json" \
   -d '{
+    "background": "gtex",
     "tissues": ["Blood_WholeBlood"],
     "pathways": ["REACTOME_INTERFERON_GAMMA_SIGNALING"],
     "top_n": 10,
     "corr": 0.5,
-    "fdr": 0.01
+    "fdr": 0.01,
+    "induced": false
   }'</code></pre>
-    <p>Response shape:</p>
+    <p>Use <code>"backgrounds": ["gtex", "tcgaprimary"]</code> instead of <code>background</code> when querying more than one expression matrix. Required fields are <code>tissues</code> and <code>pathways</code>.</p>
+    <p>Response envelope:</p>
     <pre><code>{
   "source": "parquet",
+  "mode": "neighbors",
+  "backgrounds": ["gtex"],
   "tissues": ["Blood_WholeBlood"],
   "pathways": ["REACTOME_INTERFERON_GAMMA_SIGNALING"],
   "results": [ /* edge records */ ]
 }</code></pre>
+    <p><code>mode</code> is <code>"neighbors"</code> or <code>"induced"</code>. Each successful edge record typically includes pathway identifiers and correlation metrics, plus provenance fields such as:</p>
+    <ul>
+      <li><code>background</code>, <code>tissue</code>, <code>query_pathway</code>, <code>partner</code> (and/or <code>pathway_a</code> / <code>pathway_b</code>)</li>
+      <li><code>correlation</code>, FDR / p-value columns (often <code>neg_log10_fdr</code>, <code>neg_log10_p_value</code>)</li>
+      <li><code>overlap_coefficient</code>, <code>jaccard_index</code> when present in the parquet table</li>
+    </ul>
+    <p>Failed background reads may appear as objects with an <code>error</code> field inside <code>results</code>.</p>
 
     <h2>Notes</h2>
     <ul>
       <li>Parquet files are large (~100MB+ per tissue). The first query may be slower while DuckDB reads remote parquet over HTTP; later calls on a warm Space are usually faster.</li>
-      <li>Tissue ids and pathway names must match the Explore catalog (same strings as on the website).</li>
+      <li>Tissue ids and pathway names must match the Explore catalog (same strings as on the website). Tissue lists depend on the selected background (GTEx vs TCGA primary).</li>
       <li>The Space may sleep or hit Hugging Face runtime limits; retry if a call fails after idle time.</li>
-      <li>Interactive form: open the Space and use the <strong>Parquet Lookup</strong> tab.</li>
-      <li>Explore’s <code>parquet-api</code> mode uses this batch route: Top N = 0 → one induced call per tissue; Top N &gt; 0 → neighbor lookup then an induced call among seeds ∪ neighbors. Timing appears in the result summary and as <code>[pcxn] query timing</code>. Compare with <code>?backend=json</code>.</li>
+      <li>Explore’s <code>parquet-api</code> mode posts to this batch route (<code>explore-site/config.js</code> → <code>PRODUCTION_PARQUET_API_URL</code>). Top N = 0 → induced call; Top N &gt; 0 → neighbor lookup then an induced call among seeds ∪ neighbors. Timing appears in the result summary and as <code>[pcxn] query timing</code>.</li>
+      <li>Machine-readable schema for this route: <a href="https://sgupta15-pcxn.hf.space/openapi.json" rel="noopener noreferrer" target="_blank">/openapi.json</a> (path <code>/api/parquet-batch</code>).</li>
     </ul>
   </article>
 </div>
@@ -122,7 +140,7 @@ print(result)</code></pre>
   <form method="dialog">
     <h2>About</h2>
     <p>The question this tool answers: which pathways correlate with the one you are studying?</p>
-    <p>This API page documents parquet-based neighbour lookup on Hugging Face. The Explore website itself is a static app that fetches JSON pathway slices in the browser.</p>
+    <p>This API page documents parquet-based neighbour lookup on Hugging Face. The Explore website itself is a static app that fetches JSON pathway slices in the browser by default.</p>
     <button type="submit" value="close">Close</button>
   </form>
 </dialog>
