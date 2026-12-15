@@ -164,6 +164,11 @@ main.query-dock-bottom #query-status,
 main.query-dock-bottom #index-meta {
   display: none;
 }
+/* While Build network is running, keep the live status line visible even when
+   the form is docked under results (rebuilds used to look frozen). */
+body.is-query-busy main.query-dock-bottom #query-status {
+  display: block;
+}
 
 #query-form {
   display: flex;
@@ -689,7 +694,14 @@ button:disabled { opacity: 0.55; cursor: wait; }
 
 .status { margin: 0; font-size: 0.85rem; color: var(--muted); }
 #query-form .status:empty { display: none; }
-body:has(#results:not([hidden])) #query-status { display: none; }
+body:has(#results:not([hidden])):not(.is-query-busy) #query-status { display: none; }
+body.is-query-busy #query-status {
+  color: #111;
+  font-weight: 600;
+}
+body.is-query-busy #goButton {
+  cursor: wait;
+}
 
 #workspace {
   min-width: 0;

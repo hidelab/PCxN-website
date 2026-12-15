@@ -833,13 +833,22 @@ function clearError() {
   errorBannerText.textContent = "";
 }
 function setStatus(message) {
-  queryStatus.textContent = message || "";
+  const text = message || "";
+  queryStatus.textContent = text;
+  // Keep rebuild progress visible in the results header too — #query-status is
+  // otherwise easy to miss once the form docks under an open results panel.
+  if (queryBusy && text && resultMeta && results && !results.hidden) {
+    resultMeta.hidden = false;
+    resultMeta.textContent = text;
+  }
 }
 let queryBusy = false;
 function setBusy(isBusy) {
   queryBusy = isBusy;
+  document.body.classList.toggle("is-query-busy", isBusy);
   goButton.disabled = isBusy || fetchWouldExceedCap();
   goButton.textContent = isBusy ? "Building…" : "Build network";
+  goButton.setAttribute("aria-busy", isBusy ? "true" : "false");
 }
 function showResults(visible) {
   results.hidden = !visible;
@@ -4434,12 +4443,12 @@ async function onGo() {
     const label = tissueLabel(tissueId);
     setStatus(`${phase} ${label}${tissueBit} (${backendLabel})…`);
   };
+  setBusy(true);
   setStatus(
     tissueIds.length === 1
       ? `Starting query via ${backendLabel}…`
       : `Starting query for ${tissueIds.length} tissues via ${backendLabel}…`
   );
-  setBusy(true);
   const queryStartedAt = performance.now();
   try {
     const settled = await Promise.all(
