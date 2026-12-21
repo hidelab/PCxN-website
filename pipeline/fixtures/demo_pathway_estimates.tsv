@@ -1,0 +1,4 @@
+pathway_a	pathway_b	correlation	p_value	fdr	Overlap.Coefficient	Jaccard.Index
+PW_A	PW_B	0.8	0.001	0.01	0.2	0.1
+PW_A	PW_C	-0.6	0.002	0.02	0	0
+PW_B	PW_C	0.3	0.01	0.04	0.1	0.05

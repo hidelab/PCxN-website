@@ -122,7 +122,7 @@ print(result)</code></pre>
       <li>Parquet files are large (~100MB+ per tissue). The first query may be slower while DuckDB reads remote parquet over HTTP; later calls on a warm Space are usually faster.</li>
       <li>Tissue ids and pathway names must match the Explore catalog (same strings as on the website). Tissue lists depend on the selected background (GTEx vs TCGA primary).</li>
       <li>The Space may sleep or hit Hugging Face runtime limits; retry if a call fails after idle time.</li>
-      <li>Explore’s <code>parquet-api</code> mode posts to this batch route (<code>explore-site/config.js</code> → <code>PRODUCTION_PARQUET_API_URL</code>). Top N = 0 → induced call; Top N &gt; 0 → neighbor lookup then an induced call among seeds ∪ neighbors. Timing appears in the result summary and as <code>[pcxn] query timing</code>.</li>
+      <li>Explore’s <code>parquet-api</code> mode posts to this batch route (<code>web/config.js</code> → <code>PRODUCTION_PARQUET_API_URL</code>). Top N = 0 → induced call; Top N &gt; 0 → neighbor lookup then an induced call among seeds ∪ neighbors. Timing appears in the result summary and as <code>[pcxn] query timing</code>.</li>
       <li>Machine-readable schema for this route: <a href="https://sgupta15-pcxn.hf.space/openapi.json" rel="noopener noreferrer" target="_blank">/openapi.json</a> (path <code>/api/parquet-batch</code>).</li>
     </ul>
   </article>

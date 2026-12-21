@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Download Reactome / KEGG pathway title lists used by apply_pathway_display_names.py (R1).
+# Purpose: download Reactome / KEGG pathway title lists used by apply_pathway_display_names.py (R1).
 # Curated files (token_typography.tsv, phrase_typography.tsv, english_tokens.txt) are
 # version-controlled and are NOT overwritten here.
+# Required env vars: none (public Reactome/KEGG endpoints).
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")" && pwd)"
-REF="$ROOT/resources/pathway_display_names"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REF="$ROOT/pipeline/resources/pathway_display_names"
 mkdir -p "$REF"
 
 for f in token_typography.tsv phrase_typography.tsv english_tokens.txt; do

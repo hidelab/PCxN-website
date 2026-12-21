@@ -11,8 +11,8 @@ because the classification is a naming-convention heuristic, not something
 knowable from the raw correlation TSVs, and its rules may need tuning per
 project independently of the core ETL.
 
-Rules (verified against data/combined_pathway_estimates.tsv - see
-scripts/README.md and the design doc for the real prefix counts that
+Rules (verified against data/inputs/pcxn/combined_pathway_estimates.tsv - see
+pipeline/README.md and the design doc for the real prefix counts that
 grounded these). The "Pathway." prefix is optional because different
 geneset builds use different naming conventions for the same underlying
 databases - confirmed by inspecting real data: the older blood/brain build
@@ -33,8 +33,8 @@ an actual naming-convention mismatch (a large, unexpected "unclassified"
 count) rather than a merely-absent category.
 
 Usage:
-    python scripts/tag_pathway_collections.py --output-dir output
-    python scripts/tag_pathway_collections.py --pathway-index output/combined/pathway_index.json
+    python pipeline/tag_pathway_collections.py --output-dir data/outputs
+    python pipeline/tag_pathway_collections.py --pathway-index data/outputs/combined/pathway_index.json
 """
 
 from __future__ import annotations

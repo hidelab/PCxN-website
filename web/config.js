@@ -1,6 +1,6 @@
 // Data is served from this Hugging Face dataset (no trailing slash).
 const PRODUCTION_DATA_BASE_URL = "https://huggingface.co/buckets/sgupta15/pcxn-explore-data/resolve";
-//const PRODUCTION_DATA_BASE_URL = "http://localhost:8003/output";
+//const PRODUCTION_DATA_BASE_URL = "http://localhost:8000/data/outputs";
 
 function resolveDataBaseUrl() {
   return PRODUCTION_DATA_BASE_URL.replace(/\/$/, "");

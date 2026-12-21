@@ -35,8 +35,8 @@ only ever computes p.adj at its later multi-experiment combine stage, so a
 single experiment-level `_pvalue.bin` has no p.adj of its own).
 
 Usage:
-    python scripts/convert_bin_to_tsv.py --input-dir /path/to/run_dir --output-dir data
-    python scripts/convert_bin_to_tsv.py --input-dir /path/to/run_dir --tissues CervixUteri_CervixEctocervix,Blood_WholeBlood
+    python pipeline/convert_bin_to_tsv.py --input-dir /path/to/run_dir --output-dir data/inputs/pcxn
+    python pipeline/convert_bin_to_tsv.py --input-dir /path/to/run_dir --tissues CervixUteri_CervixEctocervix,Blood_WholeBlood
 """
 
 from __future__ import annotations
@@ -263,7 +263,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         type=Path,
         help=f"Run output directory containing {COMBINED_SUBDIR}/{COMBINED_FILENAME} and {PER_TISSUE_SUBDIR}/*_estimate.bin",
     )
-    p.add_argument("--output-dir", type=Path, default=Path("data"), help="Where to write <tissue>_pathway_estimates.tsv files")
+    p.add_argument("--output-dir", type=Path, default=Path("data/inputs/pcxn"), help="Where to write <tissue>_pathway_estimates.tsv files")
     p.add_argument(
         "--tissues",
         type=str,

@@ -1,0 +1,11 @@
+[project]
+name = "pcxn-explore"
+version = "0.1.0"
+description = "PCxN Explore: pathway co-activity map (static web tool + ETL pipeline)"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q"

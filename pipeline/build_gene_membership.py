@@ -24,10 +24,10 @@ Inputs:
   --output          Where to write gene_membership.json.
 
 Usage:
-    python scripts/build_gene_membership.py \\
+    python pipeline/build_gene_membership.py \\
       --pathway-table pcxn_v2/input/gene_sets/MSigDB2024__gtextoil_gfilter/pathway_table.csv \\
-      --entrez-symbol-db scripts/resources/entrez_gene_symbols.json \\
-      --output output/gene_membership_MSigDB2024__gtextoil_gfilter.json
+      --entrez-symbol-db pipeline/resources/entrez_gene_symbols.json \\
+      --output data/outputs/gene_membership_MSigDB2024__gtextoil_gfilter.json
 """
 
 from __future__ import annotations

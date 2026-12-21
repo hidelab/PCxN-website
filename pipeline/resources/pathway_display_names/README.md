@@ -15,7 +15,7 @@ bash scripts/fetch_pathway_display_refs.sh
 Apply to ETL output:
 
 ```bash
-python scripts/apply_pathway_display_names.py --output-dir output
+python pipeline/apply_pathway_display_names.py --output-dir data/outputs
 ```
 
-Design notes: see `scripts/harmonizenames/PATHWAY_DISPLAY_NAMES.md`.
+Design notes: see the docstring at the top of `pipeline/apply_pathway_display_names.py`.

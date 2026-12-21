@@ -1,0 +1,38 @@
+"""Repository layout and web-root checks (no network, no raw data required)."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+ROOT_FILES = [
+    "README.md", "CITATION.cff", "CHANGELOG.md", "DATA_SOURCES.md", "Makefile",
+    "pyproject.toml", "requirements.txt", "requirements-dev.txt",
+    ".env.example", ".gitignore", ".gitattributes",
+]
+WEB_FILES = ["index.html", "app.js", "config.js", "style.css", "documentation.html", "api.html"]
+
+
+def test_standard_root_files_exist():
+    for name in ROOT_FILES:
+        assert (ROOT / name).is_file(), f"missing {name}"
+
+
+def test_web_root_assets():
+    for name in WEB_FILES:
+        assert (ROOT / "web" / name).is_file(), f"missing web/{name}"
+
+
+def test_pipeline_entry_points_have_docstrings():
+    for path in (ROOT / "pipeline").glob("*.py"):
+        text = path.read_text().lstrip()
+        first = text.split("\n", 2)
+        body = text[text.index('"""') :] if '"""' in text[:200] else ""
+        assert body, f"{path.name} must start with a docstring stating inputs/outputs"
+
+
+def test_no_large_tracked_files():
+    import subprocess
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    for f in files:
+        p = ROOT / f
+        if p.is_file():
+            assert p.stat().st_size < 50 * 1024 * 1024, f"{f} exceeds 50 MB"

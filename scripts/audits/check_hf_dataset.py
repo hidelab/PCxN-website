@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Compare output/ with the files in sgupta15/pcxn-explore-data."""
+"""Compare data/outputs/ with the files in sgupta15/pcxn-explore-data.
+
+Inputs:  data/outputs/ (local build) and the Hugging Face dataset listing (network).
+Outputs: hf_files.txt (remote listing, gitignored) and a missing/extra report on stdout.
+Run from the repo root; exits 1 if local files are missing from the dataset.
+"""
 
 import os
 import sys
@@ -8,7 +13,7 @@ from huggingface_hub import HfApi
 from huggingface_hub.hf_api import RepoFile
 
 REPO = "sgupta15/pcxn-explore-data"
-ROOT = "output"
+ROOT = "data/outputs"
 REMOTE_LIST = "hf_files.txt"
 SKIP_DIRS = {".cache"}
 

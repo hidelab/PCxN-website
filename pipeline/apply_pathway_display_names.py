@@ -10,7 +10,7 @@ Rules (same contract as the original harmonizenames builder):
 
 Usage:
   bash scripts/fetch_pathway_display_refs.sh   # once (optional; enables R1)
-  python scripts/apply_pathway_display_names.py --output-dir output
+  python pipeline/apply_pathway_display_names.py --output-dir data/outputs
 """
 
 from __future__ import annotations

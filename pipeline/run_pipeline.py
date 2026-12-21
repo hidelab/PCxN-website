@@ -7,7 +7,7 @@ by hand in sequence.
 
 Three stages, always in this order (each independently toggleable):
   1. bin_conversion   -> convert_bin_to_tsv.py   (skip if you already have
-                         <tissue>_pathway_estimates.tsv files in data/)
+                         <tissue>_pathway_estimates.tsv files in data/inputs/pcxn/)
   2. website_etl      -> prepare_pcxn_dataset.py (the core ETL; on by default)
   3. tag_collections  -> tag_pathway_collections.py (on by default)
 
@@ -20,8 +20,8 @@ ones' output, so there's no reason to continue).
 See pipeline.example.yaml for a documented starting config.
 
 Usage:
-    python scripts/run_pipeline.py --config pipeline.yaml
-    python scripts/run_pipeline.py --config pipeline.yaml --dry-run
+    python pipeline/run_pipeline.py --config pipeline.yaml
+    python pipeline/run_pipeline.py --config pipeline.yaml --dry-run
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def _as_csv(value: Any) -> str:
 
 def build_bin_conversion_args(cfg: Dict[str, Any]) -> List[str]:
     args = ["--input-dir", str(cfg["input_dir"])]
-    args += ["--output-dir", str(cfg.get("output_dir", "data"))]
+    args += ["--output-dir", str(cfg.get("output_dir", "data/inputs/pcxn"))]
     if cfg.get("tissues"):
         args += ["--tissues", _as_csv(cfg["tissues"])]
     _flag(args, "--skip-combined", cfg.get("skip_combined", False))

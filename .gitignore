@@ -1,24 +1,38 @@
-# Local ETL output — published separately on Hugging Face
-# (https://huggingface.co/datasets/sgupta15/pcxn-explore-data)
-output/
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Raw inputs and build products: multi-GB, never committed.
+# Outputs are published to https://huggingface.co/datasets/sgupta15/pcxn-explore-data
+data/inputs/*
+data/outputs/*
+!data/inputs/.gitkeep
+!data/outputs/.gitkeep
+
+# Smoke-test scratch output and remote listing written by scripts/audits/check_hf_dataset.py
+.smoke_out/
+hf_files.txt
+**/hf_sync.log
 
 # Fetched Reactome/KEGG titles for pathway display names (curated TSV/txt are committed)
-scripts/resources/pathway_display_names/ReactomePathways.txt
-scripts/resources/pathway_display_names/kegg_hsa_pathways.tsv
-scripts/resources/pathway_display_names/reactome_version.txt
-scripts/resources/pathway_display_names/kegg_info.txt
+pipeline/resources/pathway_display_names/ReactomePathways.txt
+pipeline/resources/pathway_display_names/kegg_hsa_pathways.tsv
+pipeline/resources/pathway_display_names/reactome_version.txt
+pipeline/resources/pathway_display_names/kegg_info.txt
 
-# Local UI backups / archives
-explore-site-simple/
-explore-site.zip
-scripts/old/
+# Local archives and UI backups
 OLD/
+explore-site*/
+explore-site.zip
+deck/
 
-# Local pathway estimate dumps (not published via git)
-data/
+# Logs
+logs/
 
-# Sync / cache logs
-**/hf_sync.log
+# Pre-publication manuscripts and internal notes (never exported to a public repo)
+paper/
+docs/internal/
 
 # OS / editor
 .DS_Store
@@ -30,14 +44,16 @@ Thumbs.db
 # Python
 __pycache__/
 *.py[cod]
+.pytest_cache/
 .venv/
 venv/
 *.egg-info/
 
-gene_membership.json
+# Node
+node_modules/
 
 .Rhistory
-
 huggingface-cache/
-deck/
-explore-site/webtool_github_repository_standard.md
+
+# Assembled Pages artifact (built in CI)
+_site/

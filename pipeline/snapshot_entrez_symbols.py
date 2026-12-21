@@ -14,9 +14,9 @@ has a `genes` table (_id PK, gene_id = Entrez ID as text) joined to
 construction (both _id columns are unique-constrained).
 
 Usage:
-    python scripts/snapshot_entrez_symbols.py \\
+    python pipeline/snapshot_entrez_symbols.py \\
       --org-hs-eg-db /data/resources/tools/R/4.3.2/library/org.Hs.eg.db/extdata/org.Hs.eg.sqlite \\
-      --output scripts/resources/entrez_gene_symbols.json
+      --output pipeline/resources/entrez_gene_symbols.json
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def extract(db_path: Path) -> dict:
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--org-hs-eg-db", type=Path, default=Path(DEFAULT_SOURCE), help="Path to org.Hs.eg.db's bundled SQLite file")
-    p.add_argument("--output", type=Path, default=Path("scripts/resources/entrez_gene_symbols.json"))
+    p.add_argument("--output", type=Path, default=Path("pipeline/resources/entrez_gene_symbols.json"))
     p.add_argument("--log-level", default="INFO")
     return p.parse_args(argv)
 

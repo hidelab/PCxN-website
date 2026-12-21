@@ -2,7 +2,7 @@
 /* PCxN Explore - static edition.
  * Reads config.js's DATA_BASE_URL, then replicates the old app's two-stage
  * "getCorrelation.jsp" query as static-file fetches (see the design doc /
- * scripts/prepare_pcxn_dataset.py for the data shape this consumes).
+ * pipeline/prepare_pcxn_dataset.py for the data shape this consumes).
  *
  * Multi-pathway, multi-group Explore (see the design doc's later addition):
  * you can select pathways into one or more named "groups" (like the legacy
@@ -236,7 +236,7 @@ let currentTissueId = null;
 let pathwayIndexData = null; // full pathway_index.json for the current tissue
 // Edge records inside a slice file identify the OTHER pathway by its raw
 // pathway_name (that's all the ETL stores per-edge - see
-// scripts/prepare_pcxn_dataset.py's write_json_slice), not by pathway_id.
+// pipeline/prepare_pcxn_dataset.py's write_json_slice), not by pathway_id.
 // Slice filenames, however, are the slugified pathway_id (colons etc.
 // replaced - see slugify() in that same script). So fetching a neighbor's
 // (or a query member's) own slice requires translating name -> id first;

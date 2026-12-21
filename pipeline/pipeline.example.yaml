@@ -1,10 +1,10 @@
-# Config for scripts/run_pipeline.py.
+# Config for pipeline/run_pipeline.py.
 #
 # Copy this file (e.g. to pipeline.yaml, gitignored or not, your call) and
 # edit it rather than editing this example in place.
 #
 # Three stages, always run in this order. Each has its own `enabled` switch:
-# bin_conversion defaults OFF (most runs already have tissue TSVs in data/
+# bin_conversion defaults OFF (most runs already have tissue TSVs in data/inputs/pcxn/
 # and skip straight to website_etl); website_etl and tag_collections default
 # ON.
 
@@ -15,16 +15,16 @@ bin_conversion:
   # see convert_bin_to_tsv.py's module docstring for the exact layout this
   # expects (it's the sibling pcxn_v2 R pipeline's own output convention).
   input_dir: /data/work/Pourya/2025_pcxn/pxn/pipeline/output/MSigDB2024_refactor/MSigDB2024__gtextoil_gfilter/
-  output_dir: data
+  output_dir: data/inputs/pcxn
   # tissues: [CervixUteri_CervixEctocervix]   # omit to process every tissue found
   skip_combined: false   # true = don't copy combined_estimates/pathway_estimates.tsv through
   gzip: true
 
 website_etl:
   enabled: true
-  input_dir: data
-  output_dir: output              # catalog root (not a single-background folder)
-  background_id: gtex             # stable id → output/gtex/…
+  input_dir: data/inputs/pcxn
+  output_dir: data/outputs            # catalog root (not a single-background folder)
+  background_id: gtex             # stable id → data/outputs/gtex/…
   background_label: GTEx          # seeded into labels.json if missing
   slice_format: json              # json | parquet
   sort_by: abs_correlation        # fdr | p_value | abs_correlation
@@ -40,8 +40,8 @@ website_etl:
 
 tag_collections:
   enabled: true
-  # output_dir: output   # catalog root; tags every background in catalogs_index.json
+  # output_dir: data/outputs # catalog root; tags every background in catalogs_index.json
 
 # Optional follow-up (not wired into run_pipeline.py yet):
 #   bash scripts/fetch_pathway_display_refs.sh
-#   python scripts/apply_pathway_display_names.py --output-dir output
+#   python pipeline/apply_pathway_display_names.py --output-dir data/outputs

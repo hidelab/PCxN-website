@@ -2,7 +2,7 @@
 
 A static **Pathway Co-Activity Map**. Given a pathway — or a group of pathways — it shows which other pathways rise and fall with it across public expression experiments, including pairs that share no genes.
 
-The site is plain HTML, CSS, and JavaScript. There is no app server. The UI lives in `explore-site/` (HumanBase-inspired theme) and is meant to be hosted on **GitHub Pages**. Pathway indexes and per-pathway slices are served from [Hugging Face](https://huggingface.co/datasets/sgupta15/pcxn-explore-data).
+The site is plain HTML, CSS, and JavaScript. There is no app server. The UI lives in `web/` (HumanBase-inspired theme), the single deployment root for **GitHub Pages**. Pathway indexes and per-pathway slices are served from [Hugging Face](https://huggingface.co/datasets/sgupta15/pcxn-explore-data).
 
 **The question it answers:** which pathways correlate with the one you are studying?
 
@@ -15,11 +15,11 @@ The site is plain HTML, CSS, and JavaScript. There is no app server. The UI live
 - Look up pathways **from a gene list** (over-representation with BH-adjusted q-values). Example lists in that dialog are illustrative marker genes, not experimental data.
 - Open **Genes of Interest** vs **Pathway Genes**, linked-pathway views, cluster labels, and shareable URLs (tissue, groups, pathways, cutoffs).
 
-Also see in-app **Documentation** and **API** pages (`explore-site/documentation.html`, `explore-site/api.html`).
+Also see in-app **Documentation** and **API** pages (`web/documentation.html`, `web/api.html`).
 
 Correlation is Pearson-style pathway co-activity (`r`). Red edges are positive, blue negative. Node size follows degree in the current graph. Threshold changes can re-filter without a full re-layout when possible.
 
-A query is capped at **60 slice fetches**: `tissues × (selected pathways + topN) ≤ 60`. Lower Top N, fewer tissues, or fewer seeds if you hit the limit. Top N `0` draws only edges among the selected pathways.
+A query is capped at **300 slice fetches**: `tissues × (selected pathways + topN) ≤ 300`. Lower Top N, fewer tissues, or fewer seeds if you hit the limit. Top N `0` draws only edges among the selected pathways.
 
 ## Data
 
@@ -31,30 +31,56 @@ A query is capped at **60 slice fetches**: `tissues × (selected pathways + topN
 
 Each tissue folder has a `pathway_index.json` and one JSON **slice** per pathway (that pathway’s correlations to every other pathway). `tissues_index.json` lists tissues. `gene_membership.json` is tissue-independent and loads when you use gene lookup or pathway genes.
 
-`explore-site/config.js` points the site at the Hugging Face bucket resolve URL (`…/buckets/sgupta15/pcxn-explore-data/resolve`). Optionally set `DATA_BACKEND` to `parquet-api` (or `?backend=parquet-api`) to query the [HF Space batch API](https://sgupta15-pcxn.hf.space) instead of per-slice JSON.
+`web/config.js` points the site at the Hugging Face bucket resolve URL (`…/buckets/sgupta15/pcxn-explore-data/resolve`). Optionally set `DATA_BACKEND` to `parquet-api` (or `?backend=parquet-api`) to query the [HF Space batch API](https://sgupta15-pcxn.hf.space) instead of per-slice JSON.
 
-Local ETL output under `output/` and raw dumps under `data/` are **not** committed; publish them to Hugging Face separately.
+Build products (`data/outputs/`) and raw inputs (`data/inputs/`) are gitignored. Everything over 50 MB lives on Hugging Face (see above), not in git.
+
+## Quick start
+
+Python **3.11** (matches CI). The standard Hide Lab commands:
+
+```bash
+make setup   # install runtime + dev dependencies
+make smoke   # run the pipeline on the tiny bundled fixture (offline)
+make test    # pytest suite
+make build   # full ETL: data/inputs/pcxn -> data/outputs (needs the raw TSVs)
+make serve   # serve web/ at http://localhost:8000
+```
+
+The site fetches data from Hugging Face by default. To iterate on ETL output locally, note that `make serve` serves only `web/`, so it cannot reach `data/outputs`. Instead, serve the repo root (`python3 -m http.server 8000`) and point `PRODUCTION_DATA_BASE_URL` in `web/config.js` at `http://localhost:8000/data/outputs`.
 
 ## Repository layout
 
+This repo follows the [Hide Lab web-tool repository standard](https://github.com/hidelab/lab-github-guide/blob/main/webtool_github_repository_standard.md).
+
+```text
+pcxn_v2_website/
+|-- README.md  CITATION.cff  CHANGELOG.md  DATA_SOURCES.md
+|-- Makefile                  # setup, smoke, test, build, serve
+|-- requirements.txt          # pipeline runtime dependencies
+|-- requirements-dev.txt      # pytest
+|-- pyproject.toml  .env.example  .gitignore  .gitattributes  .nojekyll
+|
+|-- data/
+|   |-- inputs/pcxn/          # <tissue>_pathway_estimates.tsv.gz  (raw, gitignored)
+|   `-- outputs/              # ETL build products (gitignored; published to Hugging Face)
+|-- pipeline/                 # ETL: TSV -> per-pathway JSON slices + indexes
+|   `-- fixtures/             # tiny bundled input used by `make smoke`
+|-- web/                      # the production site (GitHub Pages root)
+|-- scripts/                  # operational tasks
+|   |-- audits/               # check_hf_dataset.py and other by-hand checks
+|   |-- hooks/  replay/       # git hooks; targeted output patches
+|   `-- fetch_pathway_display_refs.sh
+|-- tests/
+|-- docs/
+|   |-- design/               # architecture notes, UI change history
+|   `-- case_studies/
+`-- .github/workflows/        # ci.yml, deploy.yml
 ```
-explore-site/     # live UI (host this on GitHub Pages)
-scripts/          # ETL: TSV → per-pathway JSON slices + indexes
-.nojekyll         # allow GitHub Pages to serve this tree as-is
-```
 
-## Run the site
+`OLD/` is a local archive and is gitignored. No `benchmarks/` or `paper/` folder yet; add them from the standard when needed.
 
-Serve `explore-site/` with any static file server. The page fetches data from Hugging Face by default.
-
-```bash
-cd explore-site
-python3 -m http.server 8000
-```
-
-Open `http://localhost:8000/index.html`.
-
-From the repo root you can instead run `python3 -m http.server 8000` and open `/explore-site/index.html`. Point `PRODUCTION_DATA_BASE_URL` in `explore-site/config.js` at a local `output/` tree if you are iterating on ETL without Hugging Face.
+Output file names (`catalogs_index.json`, `<background>/<tissue>/pathways/*.json`, ...) predate the `<tool>_<content>` convention and are kept because the live site and the Hugging Face dataset address them by those names.
 
 ## How to cite
 

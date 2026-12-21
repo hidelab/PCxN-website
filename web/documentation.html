@@ -37,7 +37,7 @@
   <article class="docs">
     <h1>PCxN Explore</h1>
     <p>A static <strong>Pathway Co-Activity Map</strong>. Given a pathway — or a group of pathways — it shows which other pathways rise and fall with it across public expression experiments, including pairs that share no genes.</p>
-    <p>The site is plain HTML, CSS, and JavaScript. There is no backend. The UI lives in <code>explore-site/</code>. Pathway slices and indexes are served from <a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">Hugging Face</a>.</p>
+    <p>The site is plain HTML, CSS, and JavaScript. There is no backend. The UI lives in <code>web/</code>. Pathway slices and indexes are served from <a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">Hugging Face</a>.</p>
     <p><strong>The question it answers:</strong> which pathways correlate with the one you are studying?</p>
 
     <h2>What you can do</h2>
@@ -62,29 +62,30 @@
         <tr><th scope="row">Hosted data</th><td><a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">sgupta15/pcxn-explore-data</a></td></tr>
       </tbody>
     </table>
-    <p>Data is organized by <strong>expression background</strong> (e.g. <code>gtex</code>), then tissue. <code>catalogs_index.json</code> lists backgrounds; each has a <code>tissues_index.json</code> and per-tissue <code>pathway_index.json</code> plus JSON slices. Shared <code>gene_membership.json</code> sits at the dataset root. Background labels live in <code>labels.json</code>; pathway <code>display_name</code> fields on each <code>pathway_index.json</code> are added by <code>scripts/apply_pathway_display_names.py</code> (systematic <code>pathway_name</code> remains the edge key). A flat legacy tree (root <code>tissues_index.json</code> only) still loads as a single background.</p>
-    <p><code>explore-site/config.js</code> points the site at the Hugging Face bucket resolve URL (<code>…/buckets/sgupta15/pcxn-explore-data/resolve</code>). Explore defaults to JSON slices (<code>DATA_BACKEND = "json"</code>). To compare against the parquet Space, set <code>DATA_BACKEND</code> to <code>parquet-api</code> or open with <code>?backend=parquet-api</code>. Use <code>?background=gtex</code> or <code>?background=tcgaprimary</code> to select a background. Parquet Top N = 0 uses induced mode. Timing appears in the result line and as <code>[pcxn] query timing</code>.</p>
+    <p>Data is organized by <strong>expression background</strong> (e.g. <code>gtex</code>), then tissue. <code>catalogs_index.json</code> lists backgrounds; each has a <code>tissues_index.json</code> and per-tissue <code>pathway_index.json</code> plus JSON slices. Shared <code>gene_membership.json</code> sits at the dataset root. Background labels live in <code>labels.json</code>; pathway <code>display_name</code> fields on each <code>pathway_index.json</code> are added by <code>pipeline/apply_pathway_display_names.py</code> (systematic <code>pathway_name</code> remains the edge key). A flat legacy tree (root <code>tissues_index.json</code> only) still loads as a single background.</p>
+    <p><code>web/config.js</code> points the site at the Hugging Face bucket resolve URL (<code>…/buckets/sgupta15/pcxn-explore-data/resolve</code>). Explore defaults to JSON slices (<code>DATA_BACKEND = "json"</code>). To compare against the parquet Space, set <code>DATA_BACKEND</code> to <code>parquet-api</code> or open with <code>?backend=parquet-api</code>. Use <code>?background=gtex</code> or <code>?background=tcgaprimary</code> to select a background. Parquet Top N = 0 uses induced mode. Timing appears in the result line and as <code>[pcxn] query timing</code>.</p>
     <p>For programmatic neighbour lookup against the parquet tables (not these JSON slices), see the <a href="api.html">API</a> page (parquet route only).</p>
 
     <h2>Repository layout</h2>
-    <pre><code>explore-site/     # live UI (host this on GitHub Pages)
-scripts/          # ETL: TSV → per-pathway JSON slices + indexes
-.nojekyll         # allow GitHub Pages to serve this tree as-is</code></pre>
+    <pre><code>web/        # live UI: the single GitHub Pages deployment root
+pipeline/   # ETL: TSV → per-pathway JSON slices + indexes
+scripts/    # operational tasks (audits, reference-data fetch)
+data/       # inputs/ (raw, gitignored) and outputs/ (build products, gitignored)
+tests/      # pytest suite
+docs/       # design notes</code></pre>
 
     <h2>Run the site</h2>
-    <p>Serve <code>explore-site/</code> with any static file server. The page fetches data from Hugging Face.</p>
-    <pre><code>cd explore-site
-python3 -m http.server 8000</code></pre>
-    <p>Open <code>http://localhost:8000/index.html</code>.</p>
-    <p>From the repo root you can instead run <code>python3 -m http.server 8000</code> and open <code>/explore-site/index.html</code>. Any static file server works (<code>npx serve</code>, VS Code Live Server).</p>
+    <p>Serve <code>web/</code> with any static file server. The page fetches data from Hugging Face.</p>
+    <pre><code>make serve   # or: python3 -m http.server 8000 --directory web</code></pre>
+    <p>Open <code>http://localhost:8000/index.html</code>. Any static file server works (<code>npx serve</code>, VS Code Live Server).</p>
 
     <h2>Publish</h2>
     <ol>
-      <li>Confirm <code>explore-site/config.js</code> <code>PRODUCTION_DATA_BASE_URL</code> is the Hugging Face dataset's <code>resolve/main</code> URL (no trailing slash).</li>
-      <li>Push this repo and enable <strong>GitHub Pages</strong> on <code>explore-site/</code> (or the repo root if you prefer <code>/explore-site/index.html</code>).</li>
+      <li>Confirm <code>web/config.js</code> <code>PRODUCTION_DATA_BASE_URL</code> is the Hugging Face dataset's <code>resolve/main</code> URL (no trailing slash).</li>
+      <li>Push this repo and set <strong>GitHub Pages</strong> to the <strong>GitHub Actions</strong> source; the deploy workflow publishes <code>web/</code>.</li>
       <li>Set <code>GITHUB_REPO_URL</code> in <code>config.js</code> if you want the header GitHub link. Documentation is always shown and opens this page.</li>
     </ol>
-    <p>To refresh the hosted data, rebuild with <code>scripts/</code> (see <code>scripts/README.md</code>) and upload the catalog tree: <code>catalogs_index.json</code>, <code>labels.json</code>, shared <code>gene_membership.json</code>, and <code>&lt;background_id&gt;/</code> folders (each with <code>tissues_index.json</code> and per-tissue slices). Edge TSVs must include <code>Overlap.Coefficient</code> and <code>Jaccard.Index</code>.</p>
+    <p>To refresh the hosted data, rebuild with <code>pipeline/</code> (see <code>pipeline/README.md</code>) and upload the catalog tree: <code>catalogs_index.json</code>, <code>labels.json</code>, shared <code>gene_membership.json</code>, and <code>&lt;background_id&gt;/</code> folders (each with <code>tissues_index.json</code> and per-tissue slices). Edge TSVs must include <code>Overlap.Coefficient</code> and <code>Jaccard.Index</code>.</p>
   </article>
 </div>
 

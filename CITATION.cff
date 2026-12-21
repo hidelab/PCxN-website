@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+title: "PCxN Explore: Pathway Co-Activity Map"
+message: "A manuscript is in preparation. Until it is available, please cite this repository."
+type: software
+authors:
+  - name: Hide Lab
+repository-code: "https://github.com/hidelab/PCxN-website"
