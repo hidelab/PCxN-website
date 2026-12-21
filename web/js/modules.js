@@ -216,6 +216,129 @@ function consensusModules(names, weighted, { runs = 100, share = 0.9, minSize = 
   return { modules, unassigned };
 }
 
+// Module-then-pack layout, ported unchanged from Genedex moduleLayout (genedex-app web/index.html, commit 4a72626).
+// net = { nodes: [{ module }], edges: [{ a, b, w }] } (node indices); shown = Set of module ids to lay out.
+// Each module: Fruchterman-Reingold on its own edges (repulsion 1/d between every pair, attraction d^2 x weight, a
+// weak pull to the middle), started from seeded random points. Then modules are packed: the first (lowest id) at the
+// centre, each next one touching an already placed module, at the free spot nearest the modules it shares the most
+// edge weight with, with no overlapping bounding circles; y counts more than x so modules spread across wide screens.
+// Distance unit 1 = ideal edge length. Returns { ids, members: Map<module, [node]>, pos: Map<node, {x, y}> }.
+// PCxN addition: opts.minSpacing (default 0 = Genedex behaviour) scales each module's laid-out points up, about their
+// centre, until the median nearest-neighbour distance is at least minSpacing, so dense modules (where attraction
+// along many edges packs the points together) leave room for labels.
+// opts.gap (default 1.6 = Genedex) is the free space between module circles.
+function moduleLayout(net, shown, opts = {}) {
+  const minSpacing = opts.minSpacing || 0;
+  const rnd = seededRandom(7);
+  const members = new Map(), inside = new Map();
+  net.nodes.forEach((nd, i) => { if (!shown.has(nd.module)) return; if (!members.has(nd.module)) members.set(nd.module, []); members.get(nd.module).push(i); });
+  net.edges.forEach((e) => { const m = net.nodes[e.a].module; if (m !== net.nodes[e.b].module || !members.has(m)) return; if (!inside.has(m)) inside.set(m, []); inside.get(m).push(e); });
+  const ids = [...members.keys()].sort((a, b) => a - b), local = new Map(), radius = new Map();
+  ids.forEach((m) => {
+    const mem = members.get(m), n = mem.length, at = new Map(mem.map((i, k) => [i, k]));
+    const es = (inside.get(m) || []).map((e) => [at.get(e.a), at.get(e.b), e.w]);
+    const X = new Float64Array(n), Y = new Float64Array(n), dx = new Float64Array(n), dy = new Float64Array(n);
+    for (let k = 0; k < n; k++) { const r = Math.sqrt(rnd() * n) * 0.6, t = rnd() * 2 * Math.PI; X[k] = r * Math.cos(t); Y[k] = r * Math.sin(t); }
+    let temp = Math.sqrt(n) * 0.5 + 0.5;
+    const iters = n > 400 ? 120 : 300;
+    for (let it = 0; it < iters; it++) {
+      dx.fill(0); dy.fill(0);
+      // repulsion 1/d between every pair, attraction d^2 x weight along each edge (distance unit k = 1)
+      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+        let ex = X[a] - X[b], ey = Y[a] - Y[b], d2 = ex * ex + ey * ey;
+        if (d2 < 1e-9) { ex = (rnd() - 0.5) * 1e-3; ey = (rnd() - 0.5) * 1e-3; d2 = ex * ex + ey * ey; }
+        const f = 1 / d2; dx[a] += ex * f; dy[a] += ey * f; dx[b] -= ex * f; dy[b] -= ey * f;
+      }
+      for (const [a, b, w] of es) { const ex = X[a] - X[b], ey = Y[a] - Y[b], f = Math.sqrt(ex * ex + ey * ey) * w; dx[a] -= ex * f; dy[a] -= ey * f; dx[b] += ex * f; dy[b] += ey * f; }
+      for (let a = 0; a < n; a++) {
+        dx[a] -= X[a] * 0.08; dy[a] -= Y[a] * 0.08;   // a weak pull to the middle keeps loose lists close
+        const d = Math.sqrt(dx[a] * dx[a] + dy[a] * dy[a]); if (d < 1e-12) continue;
+        const lim = Math.min(d, temp); X[a] += dx[a] / d * lim; Y[a] += dy[a] / d * lim;
+      }
+      temp = Math.max(0.005, temp * 0.97);
+    }
+    let cx = 0, cy = 0, R = 0;
+    for (let k = 0; k < n; k++) { cx += X[k] / n; cy += Y[k] / n; }
+    for (let k = 0; k < n; k++) { X[k] -= cx; Y[k] -= cy; }
+    if (minSpacing > 0 && n > 1) {
+      const nn = [];
+      for (let a = 0; a < n; a++) { let b0 = Infinity; for (let b = 0; b < n; b++) if (a !== b) b0 = Math.min(b0, Math.hypot(X[a] - X[b], Y[a] - Y[b])); nn.push(b0); }
+      nn.sort((p, q) => p - q);
+      const med = nn[Math.floor(n / 2)];
+      if (med > 1e-9 && med < minSpacing) { const f = minSpacing / med; for (let k = 0; k < n; k++) { X[k] *= f; Y[k] *= f; } }
+    }
+    for (let k = 0; k < n; k++) R = Math.max(R, Math.hypot(X[k], Y[k]));
+    local.set(m, { mem, X, Y }); radius.set(m, R + 0.7);
+  });
+  // edges between modules, summed weights
+  const key = (a, b) => (a < b ? a + "-" + b : b + "-" + a), link = new Map();
+  net.edges.forEach((e) => { const ma = net.nodes[e.a].module, mb = net.nodes[e.b].module; if (ma !== mb && members.has(ma) && members.has(mb)) link.set(key(ma, mb), (link.get(key(ma, mb)) || 0) + e.w); });
+  const centre = new Map(), gap = opts.gap || 1.6, steps = ids.length > 120 ? 12 : 36;
+  ids.forEach((m, n0) => {
+    const R = radius.get(m);
+    if (!n0) { centre.set(m, { x: 0, y: 0 }); return; }
+    let best = null, right = 0;
+    centre.forEach((c, q) => {
+      right = Math.max(right, c.x + radius.get(q));
+      const D = radius.get(q) + R + gap;
+      for (let st = 0; st < steps; st++) {
+        const t = 2 * Math.PI * st / steps, x = c.x + D * Math.cos(t), y = c.y + D * Math.sin(t);
+        let ok = true;
+        for (const [q2, c2] of centre) if (Math.hypot(x - c2.x, y - c2.y) < radius.get(q2) + R + gap - 1e-6) { ok = false; break; }
+        if (!ok) continue;
+        let ws = 0, wd = 0;
+        centre.forEach((c2, q2) => { const w = link.get(key(m, q2)) || 0; if (w) { ws += w; wd += w * Math.hypot(x - c2.x, y - c2.y); } });
+        // y counts more than x, so the modules spread across a wide screen
+        const score = (ws ? wd / ws : 0) + Math.hypot(x, y * 1.4) * (ws ? 0.25 : 1);
+        if (!best || score < best.score) best = { x, y, score };
+      }
+    });
+    centre.set(m, best || { x: right + R + gap, y: 0 });
+  });
+  const pos = new Map();
+  ids.forEach((m) => { const { mem, X, Y } = local.get(m), c = centre.get(m); mem.forEach((i, k) => pos.set(i, { x: c.x + X[k], y: c.y + Y[k] })); });
+  return { ids, members, pos, centre, radius };
+}
+
+// PCxN glue for the packed layout. groups: [[name, ...], ...] in module order (M1 first); unassigned: names that are
+// in no module (in placement order, e.g. seeds first); weighted: [{ a: name, b: name, w > 0 }].
+// PCxN keeps every pathway (Genedex drops lists without a module): each unassigned pathway is packed as a module of
+// its own after the real modules, so it lands beside the module it is most linked to. Returns Map<name, {x, y}> in
+// layout units (1 = ideal edge length).
+const PACKED_LAYOUT_MIN_SPACING = 1.1;
+const PACKED_LAYOUT_GAP = 3; // wider than Genedex (1.6): PCxN draws many more edges between modules
+
+function packedModulePositions(groups, unassigned, weighted, minSpacing = PACKED_LAYOUT_MIN_SPACING) {
+  const names = [];
+  const nodes = [];
+  const idx = new Map();
+  const all = groups.map((g) => g.slice());
+  for (const name of unassigned) all.push([name]);
+  all.forEach((members, m) => {
+    for (const name of members) {
+      if (idx.has(name)) continue;
+      idx.set(name, names.length);
+      names.push(name);
+      nodes.push({ module: m });
+    }
+  });
+  const edges = [];
+  for (const e of weighted) {
+    const a = idx.get(e.a);
+    const b = idx.get(e.b);
+    if (a == null || b == null || a === b || !(e.w > 0)) continue;
+    edges.push({ a, b, w: e.w });
+  }
+  const shown = new Set(all.map((_, m) => m));
+  const lay = moduleLayout({ nodes, edges }, shown, { minSpacing, gap: PACKED_LAYOUT_GAP });
+  const out = new Map();
+  lay.pos.forEach((p, i) => out.set(names[i], p));
+  return out;
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { seededRandom, leidenGraph, leidenDegrees, leiden, consensusCluster, consensusModules };
+  module.exports = {
+    seededRandom, leidenGraph, leidenDegrees, leiden, consensusCluster, consensusModules,
+    moduleLayout, packedModulePositions,
+  };
 }

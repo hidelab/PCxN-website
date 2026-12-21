@@ -320,19 +320,35 @@ function networkLegendItems() {
     items.push({ color: aucToColor(SCORE_AUC_HI), label: "AUC ≥ 0.75 (up)" });
     items.push({ color: SCORE_UNSCORED_COLOR, label: "No score" });
   }
+  const byModule = colorBy === "module" && !scoreOverlayActive;
+  if (byModule && lastQuery && cachedEdges) {
+    const edges = currentlyVisibleEdges();
+    const clustering = panelClustering(edges);
+    for (const c of clustering.clusters) {
+      items.push({ color: moduleColor(c.id), label: `${moduleDisplayName(clustering, c.id)} ${c.shortDesc || ""}`.trim() });
+    }
+    const inModule = new Set(clustering.clusters.flatMap((c) => c.members));
+    const shownNames = isCyLive()
+      ? cy.nodes().filter((n) => !isClusterLabelNode(n)).map((n) => n.id())
+      : clustering.labels;
+    if (shownNames.some((name) => !inModule.has(name))) {
+      items.push({ color: MODULE_UNASSIGNED_COLOR, label: clustering.method === "leiden" ? "No stable module" : "Not in a cluster" });
+    }
+  }
+  const outline = scoreOverlayActive || byModule;
   if (lastQuery) {
     for (const g of lastQuery.groups) {
       if (!g.pathways.length) continue;
       const name = g.name && String(g.name).trim() ? String(g.name).trim() : "Group";
       items.push({
         color: cssColor(g.color, NEIGHBOR_COLOR),
-        label: scoreOverlayActive ? `${name} (outline)` : name,
+        label: outline ? `${name} (outline)` : name,
       });
     }
   }
-  if (!scoreOverlayActive) items.push({ color: NEIGHBOR_COLOR, label: "Neighbor" });
+  if (!outline) items.push({ color: NEIGHBOR_COLOR, label: "Neighbor" });
   const extras = activeTissueCache() && activeTissueCache().extraNames ? activeTissueCache().extraNames : [];
-  if (extras.length) items.push({ color: ADDED_COLOR, label: scoreOverlayActive ? "Added (outline)" : "Added" });
+  if (extras.length) items.push({ color: ADDED_COLOR, label: outline ? "Added (outline)" : "Added" });
   return items;
 }
 

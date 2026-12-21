@@ -209,6 +209,8 @@ async function onReset() {
   setInterestPanelOpen(false);
   setClusterLabelsVisible(false, false);
   setFullNodeNames(false);
+  colorBy = "group";
+  syncColorToggleButtons();
   setNodeLabelSize("medium");
   setNodeLabelFont("sans");
   if (layoutSelect) layoutSelect.value = "fcose";

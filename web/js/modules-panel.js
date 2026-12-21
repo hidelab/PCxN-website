@@ -40,6 +40,22 @@ function panelClustering(edges) {
   return ensurePathwayClustering(edges);
 }
 
+// pathway name -> module name (M1 / C1 ...) for the given visible edges; pathways in no module are absent.
+function pathwayModuleNames(edges) {
+  const clustering = panelClustering(edges);
+  const out = new Map();
+  clustering.assignment.forEach((id, name) => out.set(name, moduleDisplayName(clustering, id)));
+  return out;
+}
+
+// pathway name -> its module's full description.
+function pathwayModuleDescriptions(edges) {
+  const clustering = panelClustering(edges);
+  const out = new Map();
+  for (const c of clustering.clusters) for (const name of c.members) out.set(name, c.desc || "");
+  return out;
+}
+
 function sourceMixText(sourceMix) {
   const parts = Array.from(sourceMix.entries()).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
   const shown = parts.slice(0, 3).map(([db, n]) => `${sourceDbLabel(db)} ${n}`);
@@ -183,7 +199,7 @@ function renderModulesTable(data, shownModules) {
   const rows = shownModules
     .map(
       (m) => `<tr data-module="${m.id}" class="${m.id === selectedModuleId ? "is-selected" : ""}">
-        <td><button type="button" class="pathway-link module-select-btn" data-module="${m.id}" title="Show only ${escapeHtml(
+        <td>${colorBy === "module" ? `<span class="legend-swatch module-swatch" style="background:${moduleColor(m.id)}"></span>` : ""}<button type="button" class="pathway-link module-select-btn" data-module="${m.id}" title="Show only ${escapeHtml(
           m.name
         )} on the network">${escapeHtml(m.name)}</button>${m.desc ? ` <span class="module-title">${escapeHtml(m.desc)}</span>` : ""}</td>
         <td class="num">${m.members.length}</td>

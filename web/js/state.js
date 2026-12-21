@@ -173,6 +173,15 @@ const SCORE_AUC_DEAD_LO = 0.45;
 const SCORE_AUC_DEAD_HI = 0.55;
 const SCORE_Z_DEAD = 1.5;
 const SCORE_UNSCORED_COLOR = "#c5cdd6";
+// Node fill: "group" = query groups / neighbours (original), "module" = cluster or module colour (Colour by toggle).
+let colorBy = "group";
+// Module colours, copied from Genedex (NET_COLOURS): twenty categorical colours in a fixed order, none grey,
+// neighbouring colours checked for colour-blind separation. Past 20 they repeat, so modules keep their M/C labels.
+const MODULE_COLORS = [
+  "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647", "#853a5c", "#85b3f7",
+  "#b740b1", "#99741b", "#115c91", "#be76ff", "#7fca23", "#831d9e", "#b5360e", "#a5a34c", "#49620e", "#ae5d78",
+];
+const MODULE_UNASSIGNED_COLOR = "#c5cdd6";
 const SCORE_DOWN_COLOR = "#2166ac";
 const SCORE_MID_COLOR = "#f7f7f7";
 const SCORE_UP_COLOR = "#b2182b";

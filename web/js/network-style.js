@@ -15,11 +15,25 @@ function edgeColor(correlation) {
 }
 
 // Query-set members use their group color; everything else is a neighbor.
+function moduleColor(clusterId) {
+  return MODULE_COLORS[((clusterId % MODULE_COLORS.length) + MODULE_COLORS.length) % MODULE_COLORS.length];
+}
+
+// Seeds/added pathways get their group colour as an outline when the fill shows something else.
+function fillHidesGroupColor() {
+  return scoreOverlayActive || colorBy === "module";
+}
+
+// Precedence: score overlay > module colour (Colour by Module) > group colour > neighbour colour.
 function nodeColor(node) {
   if (scoreOverlayActive && !isClusterLabelNode(node)) {
     const rec = pathwayScoreRecord(node.data("fullName") || node.id());
     if (rec && Number.isFinite(rec.auc)) return aucToColor(rec.auc);
     return SCORE_UNSCORED_COLOR;
+  }
+  if (colorBy === "module" && !isClusterLabelNode(node)) {
+    const clusterId = node.data("clusterId");
+    return clusterId == null ? MODULE_UNASSIGNED_COLOR : moduleColor(clusterId);
   }
   const groupColor = node.data("groupColor");
   if (groupColor) return cssColor(groupColor, NEIGHBOR_COLOR);
@@ -30,14 +44,14 @@ function nodeColor(node) {
 function nodeOverlayBorderWidth(node) {
   if (isClusterLabelNode(node)) return 0;
   if (node.hasClass("interest-hit")) return 4;
-  if (scoreOverlayActive && (node.data("groupColor") || node.data("role") === "added")) return 3;
+  if (fillHidesGroupColor() && (node.data("groupColor") || node.data("role") === "added")) return 3;
   return 0;
 }
 
 function nodeOverlayBorderColor(node) {
   if (isClusterLabelNode(node)) return "#ffffff";
   if (node.hasClass("interest-hit")) return INTEREST_RING;
-  if (scoreOverlayActive) {
+  if (fillHidesGroupColor()) {
     const groupColor = node.data("groupColor");
     if (groupColor) return cssColor(groupColor, NEIGHBOR_COLOR);
     if (node.data("role") === "added") return ADDED_COLOR;
@@ -499,6 +513,7 @@ function placeHubMapClusterLabels(cyInst) {
 }
 
 function afterNetworkLayout() {
+  applyPackedEdgeClasses();
   if (clusterLabelsEnabled()) placeHubMapClusterLabels(cy);
   fitNetwork();
 }
@@ -655,6 +670,22 @@ function nodeLabelWrapStyle() {
   }
   if (usesMapNodeStyle()) return { wrap: "wrap", maxWidth: px(70) };
   return { wrap: "ellipsis", maxWidth: px(80) };
+}
+
+function syncColorToggleButtons() {
+  document.querySelectorAll(".color-toggle").forEach((btn) => {
+    btn.setAttribute("aria-pressed", btn.dataset.color === colorBy ? "true" : "false");
+  });
+}
+
+function setColorBy(mode) {
+  colorBy = mode === "module" ? "module" : "group";
+  syncColorToggleButtons();
+  if (isCyLive()) cy.style(networkStyles());
+  if (lastQuery) {
+    renderLegend();
+    renderModulesPanel();
+  }
 }
 
 function syncNameToggleButtons() {

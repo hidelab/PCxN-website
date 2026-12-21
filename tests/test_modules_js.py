@@ -63,3 +63,29 @@ console.log(JSON.stringify(m.consensusModules([...big, ...small].sort(), edges))
 def test_no_edges_means_everything_unassigned():
     res = run_node('console.log(JSON.stringify(m.consensusModules(["x", "y"], [])));')
     assert res == {"modules": [], "unassigned": ["x", "y"]}
+
+
+PACKED = """
+const A = ["a1", "a2", "a3", "a4", "a5"], B = ["b1", "b2", "b3", "b4"];
+const edges = [];
+for (const g of [A, B]) for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) edges.push({ a: g[i], b: g[j], w: 0.8 });
+edges.push({ a: "a1", b: "b1", w: 0.2 });
+const run = () => m.packedModulePositions([A, B], ["seed", "lonely"], edges);
+const p1 = run(), p2 = run();
+const centre = (g) => { let x = 0, y = 0; g.forEach(n => { x += p1.get(n).x / g.length; y += p1.get(n).y / g.length; }); return { x, y }; };
+const radius = (g, c) => Math.max(...g.map(n => Math.hypot(p1.get(n).x - c.x, p1.get(n).y - c.y)));
+const ca = centre(A), cb = centre(B);
+const all = [...A, ...B];
+console.log(JSON.stringify({
+  placed: p1.size,
+  deterministic: JSON.stringify([...p1]) === JSON.stringify([...p2]),
+  separated: Math.hypot(ca.x - cb.x, ca.y - cb.y) > radius(A, ca) + radius(B, cb),
+  unassignedClear: ["seed", "lonely"].every(n => [[A, ca], [B, cb]].every(([g, c]) => Math.hypot(p1.get(n).x - c.x, p1.get(n).y - c.y) > radius(g, c))),
+  spaced: Math.min(...all.map(a => Math.min(...all.filter(b => b !== a).map(b => Math.hypot(p1.get(a).x - p1.get(b).x, p1.get(a).y - p1.get(b).y))))) > 0.5,
+}));
+"""
+
+
+def test_packed_layout_is_deterministic_separates_modules_and_places_unassigned_beside_them():
+    res = run_node(PACKED)
+    assert res == {"placed": 11, "deterministic": True, "separated": True, "unassignedClear": True, "spaced": True}

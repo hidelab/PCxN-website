@@ -1,9 +1,59 @@
 "use strict";
 /* Cytoscape layout, interaction and rendering. (part of the PCxN Explore app; classic script, shares the global scope - see index.html for load order). */
 
+const PACKED_LAYOUT_UNIT_PX = 70; // pixels per layout unit (1 unit = ideal edge length inside a module)
+
+// Positions for the "Modules (packed)" layout: each cluster/module laid out on its own, modules packed side by side
+// (moduleLayout in modules.js), pathways outside any module on a ring around them, seeds first.
+function packedNetworkPositions() {
+  const edges = currentlyVisibleEdges();
+  const clustering = panelClustering(edges);
+  const names = cy.nodes().filter((n) => !isClusterLabelNode(n)).map((n) => n.id());
+  const shown = new Set(names);
+  const groups = clustering.clusters
+    .map((c) => c.members.filter((name) => shown.has(name)))
+    .filter((members) => members.length);
+  const grouped = new Set(groups.flat());
+  const seeds = queryMemberNames();
+  const unassigned = names
+    .filter((name) => !grouped.has(name))
+    .sort((a, b) => (seeds.has(a) ? 0 : 1) - (seeds.has(b) ? 0 : 1) || String(pathwayLabel(a)).localeCompare(String(pathwayLabel(b))));
+  const weighted = [];
+  for (const e of edges) {
+    const w = moduleEdgeWeight(e, clusterWeightMode);
+    if (w > 0) weighted.push({ a: e.pathway_a, b: e.pathway_b, w });
+  }
+  const pos = packedModulePositions(groups, unassigned, weighted);
+  const out = new Map();
+  pos.forEach((p, name) => out.set(name, { x: p.x * PACKED_LAYOUT_UNIT_PX, y: p.y * PACKED_LAYOUT_UNIT_PX }));
+  return out;
+}
+
+// Marks edges between different modules with the between-modules class, only in the Modules (packed) layout.
+function applyPackedEdgeClasses() {
+  if (!isCyLive()) return;
+  const on = Boolean(layoutSelect && layoutSelect.value === "modules");
+  const assign = on ? panelClustering(currentlyVisibleEdges()).assignment : null;
+  cy.batch(() => {
+    cy.edges().forEach((edge) => {
+      let between = false;
+      if (on) {
+        const a = assign.get(edge.data("source"));
+        const b = assign.get(edge.data("target"));
+        between = a == null || b == null || a !== b;
+      }
+      edge.toggleClass("between-modules", between);
+    });
+  });
+}
+
 function networkLayoutOptions() {
   const name = layoutSelect.value;
   const shared = { name, fit: false, animate: false, padding: 40, stop: afterNetworkLayout };
+  if (name === "modules") {
+    const positions = packedNetworkPositions();
+    return { ...shared, name: "preset", positions: (n) => positions.get(n.id()) || { x: 0, y: 0 } };
+  }
   // Spread out ("cose") is a looser fcose preset, not the old raw cose layout.
   if (name === "fcose" || name === "cose") {
     const spread = name === "cose";
@@ -112,6 +162,9 @@ function networkEdgeStyle() {
 
 function networkStyles() {
   const faded = [
+    // Modules (packed) layout: edges between different modules (or to a pathway in no module) are drawn faintly so
+    // each module's own edges stand out. Sign-flip edges (across tissues) keep their style.
+    { selector: "edge.between-modules[!signFlip]", style: { "line-opacity": 0.07 } },
     { selector: "node.faded", style: { opacity: 0.15 } },
     { selector: "edge.faded", style: { opacity: 0.1 } },
   ];
@@ -622,6 +675,7 @@ function syncNetworkElements(edges) {
   }
 
   if (usesMapNodeStyle()) applyEnrichmentMapClusterIds(cy, edges);
+  applyPackedEdgeClasses();
   if (clusterLabelsEnabled()) placeHubMapClusterLabels(cy);
   cy.style(networkStyles());
   updateNetworkStyleLegend();

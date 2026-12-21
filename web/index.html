@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;650;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=92">
+<link rel="stylesheet" href="css/style.css?v=93">
 <link rel="stylesheet" href="css/theme-humanbase.css?v=15">
 </head>
 <body>
@@ -316,6 +316,11 @@ MDM2	-1.1"></textarea>
                 <span class="field-label">Edge contrast</span>
                 <button type="button" id="edgeContrastToggle" class="style-toggle" aria-pressed="false" title="On: scale edge color and width to this view. Off: fixed absolute Jaccard width and milder colors.">Off</button>
               </div>
+              <div class="network-style" role="group" aria-label="Node colour">
+                <span class="field-label">Colour by</span>
+                <button type="button" class="style-toggle color-toggle" data-color="group" aria-pressed="true" title="Seeds in their group colour, neighbours blue">Group</button>
+                <button type="button" class="style-toggle color-toggle" data-color="module" aria-pressed="false" title="Each cluster or module in its own colour (Cluster method decides which); seeds keep their group colour as an outline">Module</button>
+              </div>
               <div class="network-style" role="group" aria-label="Pathway names on the graph">
                 <span class="field-label">Pathway names</span>
                 <button type="button" class="style-toggle name-toggle" data-names="short" aria-pressed="true" title="Abbreviated pathway names on the graph">Short</button>
@@ -343,6 +348,7 @@ MDM2	-1.1"></textarea>
                 <select id="layoutSelect" title="How nodes are arranged. This does not change the correlations.">
                   <option value="fcose" selected>Clustered (default)</option>
                   <option value="cose" title="Looser clustered layout with more space between pathways">Spread out</option>
+                  <option value="modules" title="Each cluster or module laid out on its own, then packed side by side; pathways outside any module on a ring around them. Same input gives the same layout.">Modules (packed)</option>
                   <option value="concentric">Seed in the center</option>
                   <option value="circle">Ring</option>
                   <option value="grid">Grid</option>
@@ -678,29 +684,29 @@ MDM2	-1.1"></textarea>
 <script src="https://cdn.jsdelivr.net/npm/datatables.net-dt@3.0.4/js/dataTables.dataTables.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvasxpress@69.6.1/src/canvasXpress.js"></script>
 <script src="js/config.js?v=2"></script>
-<script src="js/dom.js?v=102"></script>
-<script src="js/state.js?v=102"></script>
-<script src="js/ui-state.js?v=102"></script>
-<script src="js/data-access.js?v=102"></script>
-<script src="js/thresholds.js?v=102"></script>
-<script src="js/url-state.js?v=102"></script>
-<script src="js/bootstrap.js?v=102"></script>
-<script src="js/pathway-menus.js?v=102"></script>
-<script src="js/gene-scoring.js?v=102"></script>
-<script src="js/genes-of-interest.js?v=102"></script>
-<script src="js/from-genes.js?v=102"></script>
-<script src="js/query.js?v=102"></script>
-<script src="js/handlers.js?v=102"></script>
-<script src="js/filters.js?v=102"></script>
-<script src="js/overlap-scatter.js?v=102"></script>
-<script src="js/results.js?v=102"></script>
-<script src="js/modules.js?v=102"></script>
-<script src="js/network-style.js?v=102"></script>
-<script src="js/network.js?v=102"></script>
-<script src="js/table-export.js?v=102"></script>
-<script src="js/across-heatmap.js?v=102"></script>
-<script src="js/module-descriptions.js?v=102"></script>
-<script src="js/modules-panel.js?v=102"></script>
-<script src="js/main.js?v=102"></script>
+<script src="js/dom.js?v=105"></script>
+<script src="js/state.js?v=105"></script>
+<script src="js/ui-state.js?v=105"></script>
+<script src="js/data-access.js?v=105"></script>
+<script src="js/thresholds.js?v=105"></script>
+<script src="js/url-state.js?v=105"></script>
+<script src="js/bootstrap.js?v=105"></script>
+<script src="js/pathway-menus.js?v=105"></script>
+<script src="js/gene-scoring.js?v=105"></script>
+<script src="js/genes-of-interest.js?v=105"></script>
+<script src="js/from-genes.js?v=105"></script>
+<script src="js/query.js?v=105"></script>
+<script src="js/handlers.js?v=105"></script>
+<script src="js/filters.js?v=105"></script>
+<script src="js/overlap-scatter.js?v=105"></script>
+<script src="js/results.js?v=105"></script>
+<script src="js/modules.js?v=105"></script>
+<script src="js/network-style.js?v=105"></script>
+<script src="js/network.js?v=105"></script>
+<script src="js/table-export.js?v=105"></script>
+<script src="js/across-heatmap.js?v=105"></script>
+<script src="js/module-descriptions.js?v=105"></script>
+<script src="js/modules-panel.js?v=105"></script>
+<script src="js/main.js?v=105"></script>
 </body>
 </html>

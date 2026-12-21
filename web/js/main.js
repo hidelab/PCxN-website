@@ -128,6 +128,9 @@ if (edgeContrastToggle) {
     setEdgeContrastScale(!edgeContrastScale, true);
   });
 }
+document.querySelectorAll(".color-toggle").forEach((btn) => {
+  btn.addEventListener("click", () => setColorBy(btn.dataset.color));
+});
 document.querySelectorAll(".name-toggle").forEach((btn) => {
   btn.addEventListener("click", () => setFullNodeNames(btn.dataset.names === "full"));
 });
