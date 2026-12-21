@@ -112,6 +112,11 @@ if (clusterWeightSelect) {
     setClusterWeightMode(clusterWeightSelect.value, true);
   });
 }
+if (clusterMethodSelect) {
+  clusterMethodSelect.addEventListener("change", () => {
+    setClusterMethod(clusterMethodSelect.value, true);
+  });
+}
 if (clusterLabelsToggle) {
   clusterLabelsToggle.addEventListener("click", () => {
     setClusterLabelsVisible(!showClusterLabels, true);
@@ -424,6 +429,7 @@ document.querySelectorAll(".landing-gene-example").forEach((btn) => {
 });
 
 attachLandingPathwayEvents();
+attachModulesPanelEvents();
 setHomeLink();
 resetGroups();
 init();

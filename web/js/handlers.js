@@ -226,6 +226,9 @@ async function onReset() {
   hideThresholdBanner();
   hiddenGraphNames = new Set();
   closeGraphAddMenu();
+  selectedModuleId = null;
+  selectedPanelGene = null;
+  modulesPanelData = null;
   cachedEdges = null;
   updateEdgeScaleCaches([]);
   lastPathwayClustering = null;

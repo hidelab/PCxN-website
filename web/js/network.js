@@ -358,6 +358,7 @@ function clearNetworkNodeSelection() {
   nodeInfo.textContent = "";
   hideNodeTooltip();
   markGraphTableSelection(null);
+  clearModulePanelSelection();
 }
 
 function selectNetworkNode(node) {

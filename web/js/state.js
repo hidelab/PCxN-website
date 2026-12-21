@@ -54,6 +54,18 @@ let showClusterLabels = false;
 let edgeContrastScale = false; // relative color/width scaling for the current view
 let clusterWeightMode = "correlation"; // correlation | jaccard | overlap
 let lastPathwayClustering = null; // shared hierarchical result for network + heatmap
+// Cluster assignment method: "dendrogram" = heuristic cut of the average-linkage tree (original behaviour);
+// "leiden" = stable modules from consensus Leiden (modules.js). Heatmap order always comes from the dendrogram.
+let clusterMethod = "dendrogram";
+// Leiden needs non-negative weights. In correlation mode: "positive-only" clusters on r > 0 edges (negative edges
+// stay as links between modules); "absolute" uses |r| (puts anti-correlated pathways in one module).
+const CLUSTER_SIGN_POLICY = "positive-only";
+const CONSENSUS_RUNS = 100;
+const CONSENSUS_SHARE = 0.9; // two pathways join a module when together in >= 90% of runs
+const MODULE_MIN_SIZE = 2;
+const moduleClusteringCache = new Map(); // edge-set key -> consensusModules() result (small LRU)
+let deferModuleClustering = false; // true while a slider/cutoff drag is being handled
+let moduleReclusterTimer = null;
 let fullNodeNames = false;
 let nodeLabelSize = "medium";
 let nodeLabelFont = "sans";

@@ -1848,3 +1848,73 @@ dialog button { margin-top: 8px; }
   #cy { height: 400px; min-height: 400px; }
   .heatmap-wrap, #heatmap { min-height: 480px; }
 }
+
+/* ---------- Modules panel (js/modules-panel.js) ---------- */
+.modules-panel {
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.modules-panel > summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 1rem;
+  padding: 4px 0 8px;
+}
+.modules-panel > summary .graph-node-meta { font-weight: 400; margin-left: 6px; }
+.modules-panel-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.modules-min { font-size: 0.82rem; white-space: nowrap; }
+.modules-min input { width: 4.5em; margin-left: 4px; }
+.modules-panel-note:empty { display: none; }
+.modules-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.modules-table th,
+.modules-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.modules-table th {
+  position: sticky;
+  top: 0;
+  background: #e0e0e0;
+  color: #000;
+  font-weight: 700;
+  font-size: 12px;
+}
+.modules-table .num { text-align: right; white-space: nowrap; }
+.modules-table tr.is-selected td { background: var(--accent-soft); }
+.modules-table .module-select-btn,
+.modules-table .module-gene-btn { font-weight: 700; text-align: left; }
+.module-title { color: var(--muted); font-weight: 400; }
+.module-sources { color: var(--muted); }
+.module-flips { color: #b45309; }
+.module-detail {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fafafa;
+}
+.module-detail h4 { margin: 0; font-size: 0.92rem; }
+.module-detail .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.module-members {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 0.82rem;
+}
+.module-members li { margin: 2px 0; }
+.module-gene-n { color: var(--muted); }

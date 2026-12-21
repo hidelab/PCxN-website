@@ -205,6 +205,7 @@ function renderGraphNodeTable() {
     graphNodeTableBody.appendChild(tr);
   });
   updateInterestStatus();
+  renderModulesPanel();
 }
 
 // Each panel is rendered independently: one panel failing (e.g. a CDN

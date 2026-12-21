@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;650;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=90">
+<link rel="stylesheet" href="css/style.css?v=91">
 <link rel="stylesheet" href="css/theme-humanbase.css?v=15">
 </head>
 <body>
@@ -355,6 +355,12 @@ MDM2	-1.1"></textarea>
                   <option value="overlap">Overlap coefficient</option>
                 </select>
               </label>
+              <label for="clusterMethodSelect" title="How pathways are grouped into clusters. Hierarchical cut is the original method. Stable modules runs consensus Leiden 100 times and only groups pathways that land together in at least 90% of runs; the rest stay unassigned.">Cluster method
+                <select id="clusterMethodSelect" title="Hierarchical cut = original clustering. Stable modules = consensus Leiden (reproducible; unstable pathways left unassigned).">
+                  <option value="dendrogram" selected>Hierarchical cut</option>
+                  <option value="leiden">Stable modules (Leiden)</option>
+                </select>
+              </label>
             </div>
             </fieldset>
             </details>
@@ -385,6 +391,22 @@ MDM2	-1.1"></textarea>
             <p id="scoreLegendNote" class="legend-note" hidden>Node fill is pathway AUC from the gene-score test (blue = down, red = up; color scale capped at 0.25–0.75). Edge color is still GTEx correlation (red positive, blue negative). Solid edges agree with those scores; dashed edges are discordant with GTEx. Dashed does not mean the tissue rewired.</p>
           </div>
           <div class="graph-nodes">
+            <details id="modulesPanel" class="modules-panel" open hidden>
+              <summary><span id="modulesPanelTitle">Clusters</span> <span id="modulesPanelMeta" class="graph-node-meta"></span></summary>
+              <div class="modules-panel-tools">
+                <div class="network-style" role="group" aria-label="Modules panel view">
+                  <button type="button" class="style-toggle modules-tab" data-mtab="modules" aria-pressed="true" title="One row per cluster or module">Modules</button>
+                  <button type="button" class="style-toggle modules-tab" data-mtab="genes" aria-pressed="false" title="Genes of interest (or the most recurring genes) and the module each mostly falls in">Genes</button>
+                </div>
+                <label class="modules-min" title="Hide clusters or modules smaller than this. Numbers (M1, M2, …) do not change.">Size ≥
+                  <input id="moduleMinSize" type="number" min="1" max="100" step="1" value="2">
+                </label>
+              </div>
+              <p class="graph-node-note">Click a module to show only its pathways on the network; click it again, Show all, or the network background to clear. Cluster method and Cluster by (above) decide how modules are formed.</p>
+              <p id="modulesPanelNote" class="graph-node-note modules-panel-note"></p>
+              <div id="modulesPanelBody"></div>
+              <div id="moduleDetail" class="module-detail" hidden></div>
+            </details>
             <div class="section-head">
               <h3>Pathways in this graph</h3>
               <div class="graph-node-tools">
@@ -656,26 +678,28 @@ MDM2	-1.1"></textarea>
 <script src="https://cdn.jsdelivr.net/npm/datatables.net-dt@3.0.4/js/dataTables.dataTables.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvasxpress@69.6.1/src/canvasXpress.js"></script>
 <script src="js/config.js?v=2"></script>
-<script src="js/dom.js?v=97"></script>
-<script src="js/state.js?v=97"></script>
-<script src="js/ui-state.js?v=97"></script>
-<script src="js/data-access.js?v=97"></script>
-<script src="js/thresholds.js?v=97"></script>
-<script src="js/url-state.js?v=97"></script>
-<script src="js/bootstrap.js?v=97"></script>
-<script src="js/pathway-menus.js?v=97"></script>
-<script src="js/gene-scoring.js?v=97"></script>
-<script src="js/genes-of-interest.js?v=97"></script>
-<script src="js/from-genes.js?v=97"></script>
-<script src="js/query.js?v=97"></script>
-<script src="js/handlers.js?v=97"></script>
-<script src="js/filters.js?v=97"></script>
-<script src="js/overlap-scatter.js?v=97"></script>
-<script src="js/results.js?v=97"></script>
-<script src="js/network-style.js?v=97"></script>
-<script src="js/network.js?v=97"></script>
-<script src="js/table-export.js?v=97"></script>
-<script src="js/across-heatmap.js?v=97"></script>
-<script src="js/main.js?v=97"></script>
+<script src="js/dom.js?v=99"></script>
+<script src="js/state.js?v=99"></script>
+<script src="js/ui-state.js?v=99"></script>
+<script src="js/data-access.js?v=99"></script>
+<script src="js/thresholds.js?v=99"></script>
+<script src="js/url-state.js?v=99"></script>
+<script src="js/bootstrap.js?v=99"></script>
+<script src="js/pathway-menus.js?v=99"></script>
+<script src="js/gene-scoring.js?v=99"></script>
+<script src="js/genes-of-interest.js?v=99"></script>
+<script src="js/from-genes.js?v=99"></script>
+<script src="js/query.js?v=99"></script>
+<script src="js/handlers.js?v=99"></script>
+<script src="js/filters.js?v=99"></script>
+<script src="js/overlap-scatter.js?v=99"></script>
+<script src="js/results.js?v=99"></script>
+<script src="js/modules.js?v=99"></script>
+<script src="js/network-style.js?v=99"></script>
+<script src="js/network.js?v=99"></script>
+<script src="js/table-export.js?v=99"></script>
+<script src="js/across-heatmap.js?v=99"></script>
+<script src="js/modules-panel.js?v=99"></script>
+<script src="js/main.js?v=99"></script>
 </body>
 </html>
