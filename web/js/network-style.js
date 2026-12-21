@@ -98,11 +98,29 @@ const CLUSTER_STOPWORDS = new Set([
   "reference",
 ]);
 
+// Merge simple English plurals so "acid" and "acids" count as one word: -ies -> -y, -s -> "" (but keep -ss, -us,
+// -is endings such as "process", "virus", "analysis", and short words).
+// Words that look plural but are not (diseases, acronyms and names found in the pathway catalog).
+const SINGULAR_EXCEPTIONS = new Set([
+  "species", "series", "diabetes", "herpes", "sars", "aids", "rabies", "measles", "mumps", "lupus",
+  "gnas", "trans", "oxphos", "krebs", "adherens", "monocytogenes", "cgas", "ptdins", "imds", "lros",
+  "ranms", "pdzs", "nuclearrs", "nkcells", "dubs", "pips",
+]);
+
+function singularToken(t) {
+  if (SINGULAR_EXCEPTIONS.has(t)) return t;
+  if (t.length > 4 && /(xes|uses|sses|ches|shes)$/.test(t)) return t.slice(0, -2); // complexes, viruses, processes
+  if (t.length > 4 && t.endsWith("ies")) return `${t.slice(0, -3)}y`;
+  if (t.length > 3 && t.endsWith("s") && !/(ss|us|is)$/.test(t)) return t.slice(0, -1);
+  return t;
+}
+
 function clusterLabelTokens(name) {
   return String(name || "")
     .replace(/^Pathway\./, "")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
+    .map(singularToken)
     .filter((t) => t.length > 1 && !CLUSTER_STOPWORDS.has(t) && !/^\d+$/.test(t));
 }
 
@@ -369,11 +387,11 @@ function computePathwayClustering(edges, mode = clusterWeightMode) {
   if (clusterMethod === "leiden") {
     const result = computeModuleClustering(labels, edges || [], mode);
     result.modules.forEach((members, id) => {
-      const title = clusterTitle(members);
-      const label = title ? `M${id + 1} ${title}` : `M${id + 1}`;
-      clusters.push({ id, members, label });
+      clusters.push({ id, members, label: `M${id + 1}` });
       for (const name of members) assignment.set(name, id);
     });
+    annotateClusterDescriptions(clusters, labels, edges || []);
+    for (const c of clusters) if (c.shortDesc) c.label = `M${c.id + 1} ${c.shortDesc}`;
     return {
       mode,
       method: "leiden",
@@ -396,6 +414,8 @@ function computePathwayClustering(edges, mode = clusterWeightMode) {
     clusters.push({ id, members, label });
     for (const name of members) assignment.set(name, id);
   });
+  annotateClusterDescriptions(clusters, labels, edges || []);
+  for (const c of clusters) if (c.shortDesc) c.label = c.shortDesc;
   return {
     mode,
     method: "dendrogram",
@@ -430,6 +450,7 @@ function applyEnrichmentMapClusterIds(cyInst, edges) {
     const cluster = clustering.clusters.find((c) => c.id === clusterId);
     n.data("clusterId", clusterId);
     n.data("clusterLabel", cluster ? cluster.label : `cluster ${clusterId + 1}`);
+    n.data("clusterDesc", cluster && cluster.desc ? cluster.desc : "");
   });
 }
 
@@ -465,6 +486,7 @@ function placeHubMapClusterLabels(cyInst) {
         id: `__cluster_label_${clusterId}`,
         label,
         fullName: label,
+        clusterDesc: members[0].data("clusterDesc") || "",
         role: "cluster-label",
         groupName: "Cluster",
       },

@@ -314,7 +314,17 @@ function hideNodeTooltip() {
 
 function showNodeTooltip(node) {
   const tip = el("cyTooltip");
-  if (!tip || isClusterLabelNode(node)) return;
+  if (!tip) return;
+  if (isClusterLabelNode(node)) {
+    const desc = node.data("clusterDesc");
+    if (!desc) return;
+    tip.innerHTML = `<strong>${escapeHtml(node.data("label") || "")}</strong>${escapeHtml(desc)}`;
+    const p = node.renderedPosition();
+    tip.style.left = `${Math.round(p.x + 14)}px`;
+    tip.style.top = `${Math.round(p.y + 14)}px`;
+    tip.hidden = false;
+    return;
+  }
   const fullName = node.data("fullName") || node.id();
   const groupName = node.data("groupName") || "Neighbor";
   const extra = interestOverlayLine(fullName);

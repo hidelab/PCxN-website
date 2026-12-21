@@ -1918,3 +1918,4 @@ dialog button { margin-top: 8px; }
 }
 .module-members li { margin: 2px 0; }
 .module-gene-n { color: var(--muted); }
+.module-desc { margin: 4px 0 0; font-size: 0.85rem; }

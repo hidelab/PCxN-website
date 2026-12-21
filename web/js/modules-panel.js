@@ -74,7 +74,8 @@ function computeModulesPanelData() {
     return {
       id: c.id,
       name: moduleDisplayName(clustering, c.id),
-      title: clusterTitle(members),
+      title: c.shortDesc || clusterTitle(members),
+      desc: c.desc || "",
       members,
       memberSet,
       nSeeds: members.filter((n) => seeds.has(n)).length,
@@ -114,7 +115,13 @@ function geneMembershipReady() {
   if (geneMembership) return true;
   if (geneMembershipError) return false;
   ensureGeneMembership()
-    .then(() => renderModulesPanel())
+    .then(() => {
+      // descriptions gain "recurring genes" once gene lists are loaded: recompute labels, then the panel
+      lastPathwayClustering = null;
+      if (isAcrossScope()) applyAcrossScope();
+      else refreshNetworkFilterView();
+      renderModulesPanel();
+    })
     .catch(() => renderModulesPanel());
   return false;
 }
@@ -178,7 +185,7 @@ function renderModulesTable(data, shownModules) {
       (m) => `<tr data-module="${m.id}" class="${m.id === selectedModuleId ? "is-selected" : ""}">
         <td><button type="button" class="pathway-link module-select-btn" data-module="${m.id}" title="Show only ${escapeHtml(
           m.name
-        )} on the network">${escapeHtml(m.name)}</button>${m.title ? ` <span class="module-title">${escapeHtml(m.title)}</span>` : ""}</td>
+        )} on the network">${escapeHtml(m.name)}</button>${m.desc ? ` <span class="module-title">${escapeHtml(m.desc)}</span>` : ""}</td>
         <td class="num">${m.members.length}</td>
         <td class="num">${m.nSeeds || ""}</td>
         <td class="module-sources">${escapeHtml(sourceMixText(m.sourceMix))}${
@@ -272,6 +279,7 @@ function renderModuleDetail(data) {
   moduleDetail.innerHTML = `<div class="section-head"><h4>${escapeHtml(m.name)}${
     m.title ? ` <span class="module-title">${escapeHtml(m.title)}</span>` : ""
   }</h4><button type="button" class="text-btn" id="moduleDetailClear">Show all</button></div>
+    ${m.desc ? `<p class="module-desc">${escapeHtml(m.desc)}</p>` : ""}
     <p class="graph-node-note">${m.members.length} pathways${m.nSeeds ? `, ${m.nSeeds} seed${m.nSeeds === 1 ? "" : "s"}` : ""}. Most recurring genes: ${genesHtml}</p>
     <ul class="module-members">${memberItems}</ul>`;
 }
