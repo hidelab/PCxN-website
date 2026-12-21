@@ -5,19 +5,19 @@
 <title>API — PCxN Explore</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="PCxN parquet lookup API (Hugging Face Space)">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;650;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=47">
-<link rel="stylesheet" href="theme-humanbase.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=47">
+<link rel="stylesheet" href="css/theme-humanbase.css?v=1">
 </head>
 <body>
 
 <header>
   <div class="header-row">
     <a id="homeBrand" class="brand" href="index.html">
-      <img src="favicon.svg" alt="" width="28" height="28">
+      <img src="images/favicon.svg" alt="" width="28" height="28">
       <span>
         <h1>PCxN Explore</h1>
         <p class="subtitle">Pathway Co-Activity Map</p>
@@ -36,7 +36,7 @@
 <div class="page">
   <article class="docs">
     <h1>Parquet lookup API</h1>
-    <p>Programmatic pathway-neighbour lookup against the hosted <code>pcxn_master.parquet</code> tables on Hugging Face. Explore can use this API when you set <code>DATA_BACKEND</code> to <code>parquet-api</code> in <code>config.js</code>, or open the site with <code>?backend=parquet-api</code> (default Explore mode is JSON slices via <code>?backend=json</code>).</p>
+    <p>Programmatic pathway-neighbour lookup against the hosted <code>pcxn_master.parquet</code> tables on Hugging Face. Explore can use this API when you set <code>DATA_BACKEND</code> to <code>parquet-api</code> in <code>js/config.js</code>, or open the site with <code>?backend=parquet-api</code> (default Explore mode is JSON slices via <code>?backend=json</code>).</p>
     <p>Hosted Space: <a href="https://huggingface.co/spaces/sgupta15/pcxn" rel="noopener noreferrer" target="_blank">sgupta15/pcxn</a>. Dataset bucket: <a href="https://huggingface.co/datasets/sgupta15/pcxn-explore-data" rel="noopener noreferrer" target="_blank">sgupta15/pcxn-explore-data</a> (<code>…/buckets/sgupta15/pcxn-explore-data/resolve</code>). Parquet paths look like <code>gtex/&lt;tissue&gt;/pcxn_master.parquet</code> or <code>tcgaprimary/&lt;tissue&gt;/pcxn_master.parquet</code>.</p>
     <p>This page documents the <strong>parquet</strong> route only (<code>POST /api/parquet-batch</code> and Gradio <code>/lookup_parquet_multi</code>). Interactive form: open the Space → <strong>Parquet Lookup</strong> tab.</p>
 
@@ -122,7 +122,7 @@ print(result)</code></pre>
       <li>Parquet files are large (~100MB+ per tissue). The first query may be slower while DuckDB reads remote parquet over HTTP; later calls on a warm Space are usually faster.</li>
       <li>Tissue ids and pathway names must match the Explore catalog (same strings as on the website). Tissue lists depend on the selected background (GTEx vs TCGA primary).</li>
       <li>The Space may sleep or hit Hugging Face runtime limits; retry if a call fails after idle time.</li>
-      <li>Explore’s <code>parquet-api</code> mode posts to this batch route (<code>web/config.js</code> → <code>PRODUCTION_PARQUET_API_URL</code>). Top N = 0 → induced call; Top N &gt; 0 → neighbor lookup then an induced call among seeds ∪ neighbors. Timing appears in the result summary and as <code>[pcxn] query timing</code>.</li>
+      <li>Explore’s <code>parquet-api</code> mode posts to this batch route (<code>web/js/config.js</code> → <code>PRODUCTION_PARQUET_API_URL</code>). Top N = 0 → induced call; Top N &gt; 0 → neighbor lookup then an induced call among seeds ∪ neighbors. Timing appears in the result summary and as <code>[pcxn] query timing</code>.</li>
       <li>Machine-readable schema for this route: <a href="https://sgupta15-pcxn.hf.space/openapi.json" rel="noopener noreferrer" target="_blank">/openapi.json</a> (path <code>/api/parquet-batch</code>).</li>
     </ul>
   </article>
@@ -145,7 +145,7 @@ print(result)</code></pre>
   </form>
 </dialog>
 
-<script src="config.js"></script>
+<script src="js/config.js"></script>
 <script>
 (function () {
   const homeLink = document.getElementById("homeLink");

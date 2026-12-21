@@ -8,7 +8,7 @@ ROOT_FILES = [
     "pyproject.toml", "requirements.txt", "requirements-dev.txt",
     ".env.example", ".gitignore", ".gitattributes",
 ]
-WEB_FILES = ["index.html", "app.js", "config.js", "style.css", "documentation.html", "api.html"]
+WEB_FILES = ["index.html", "documentation.html", "api.html", "js/app.js", "js/config.js", "css/style.css", "css/theme-humanbase.css", "images/favicon.svg", "images/pcxn.png"]
 
 
 def test_standard_root_files_exist():

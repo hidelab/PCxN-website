@@ -31,7 +31,7 @@ A query is capped at **300 slice fetches**: `tissues × (selected pathways + top
 
 Each tissue folder has a `pathway_index.json` and one JSON **slice** per pathway (that pathway’s correlations to every other pathway). `tissues_index.json` lists tissues. `gene_membership.json` is tissue-independent and loads when you use gene lookup or pathway genes.
 
-`web/config.js` points the site at the Hugging Face bucket resolve URL (`…/buckets/sgupta15/pcxn-explore-data/resolve`). Optionally set `DATA_BACKEND` to `parquet-api` (or `?backend=parquet-api`) to query the [HF Space batch API](https://sgupta15-pcxn.hf.space) instead of per-slice JSON.
+`web/js/config.js` points the site at the Hugging Face bucket resolve URL (`…/buckets/sgupta15/pcxn-explore-data/resolve`). Optionally set `DATA_BACKEND` to `parquet-api` (or `?backend=parquet-api`) to query the [HF Space batch API](https://sgupta15-pcxn.hf.space) instead of per-slice JSON.
 
 Build products (`data/outputs/`) and raw inputs (`data/inputs/`) are gitignored. Everything over 50 MB lives on Hugging Face (see above), not in git.
 
@@ -47,7 +47,7 @@ make build   # full ETL: data/inputs/pcxn -> data/outputs (needs the raw TSVs)
 make serve   # serve web/ at http://localhost:8000
 ```
 
-The site fetches data from Hugging Face by default. To iterate on ETL output locally, note that `make serve` serves only `web/`, so it cannot reach `data/outputs`. Instead, serve the repo root (`python3 -m http.server 8000`) and point `PRODUCTION_DATA_BASE_URL` in `web/config.js` at `http://localhost:8000/data/outputs`.
+The site fetches data from Hugging Face by default. To iterate on ETL output locally, note that `make serve` serves only `web/`, so it cannot reach `data/outputs`. Instead, serve the repo root (`python3 -m http.server 8000`) and point `PRODUCTION_DATA_BASE_URL` in `web/js/config.js` at `http://localhost:8000/data/outputs`.
 
 ## Repository layout
 
@@ -67,6 +67,8 @@ pcxn_v2_website/
 |-- pipeline/                 # ETL: TSV -> per-pathway JSON slices + indexes
 |   `-- fixtures/             # tiny bundled input used by `make smoke`
 |-- web/                      # the production site (GitHub Pages root)
+|   |-- index.html  api.html  documentation.html
+|   `-- css/  js/  images/    # styles, scripts (app.js, config.js), logos and example figures
 |-- scripts/                  # operational tasks
 |   |-- audits/               # check_hf_dataset.py and other by-hand checks
 |   |-- hooks/  replay/       # git hooks; targeted output patches
