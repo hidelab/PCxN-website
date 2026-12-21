@@ -137,6 +137,7 @@ const layoutSelect = el("layoutSelect");
 const clusterWeightSelect = el("clusterWeightSelect");
 const clusterMethodSelect = el("clusterMethodSelect");
 const modulesPanel = el("modulesPanel");
+const graphPathwaysPane = el("graphPathwaysPane");
 const modulesPanelTitle = el("modulesPanelTitle");
 const modulesPanelMeta = el("modulesPanelMeta");
 const modulesPanelNote = el("modulesPanelNote");

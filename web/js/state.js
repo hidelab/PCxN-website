@@ -175,6 +175,7 @@ const SCORE_Z_DEAD = 1.5;
 const SCORE_UNSCORED_COLOR = "#c5cdd6";
 // Node fill: "group" = query groups / neighbours (original), "module" = cluster or module colour (Colour by toggle).
 let colorBy = "group";
+let graphSideTab = "pathways"; // right-hand panel tab: pathways | clusters
 // Module colours, copied from Genedex (NET_COLOURS): twenty categorical colours in a fixed order, none grey,
 // neighbouring colours checked for colour-blind separation. Past 20 they repeat, so modules keep their M/C labels.
 const MODULE_COLORS = [

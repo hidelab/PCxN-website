@@ -92,6 +92,12 @@ function computeModulesPanelData() {
       name: moduleDisplayName(clustering, c.id),
       title: c.shortDesc || clusterTitle(members),
       desc: c.desc || "",
+      // description without its gene part, for the detail box (which lists genes with counts below)
+      descNoGenes: c.description
+        ? [c.description.tokens.length ? `Name words: ${c.description.tokens.join(", ")}` : "", c.description.across || ""]
+            .filter(Boolean)
+            .join("; ")
+        : "",
       members,
       memberSet,
       nSeeds: members.filter((n) => seeds.has(n)).length,
@@ -145,10 +151,10 @@ function geneMembershipReady() {
 function renderModulesPanel() {
   if (!modulesPanel || !modulesPanelBody) return;
   if (!lastQuery || !cachedEdges) {
-    modulesPanel.hidden = true;
+    modulesPanelMeta.textContent = "";
     return;
   }
-  modulesPanel.hidden = false;
+  syncClusterMethodButtons();
   let data;
   try {
     data = computeModulesPanelData();
@@ -163,10 +169,10 @@ function renderModulesPanel() {
 
   const shownModules = data.modules.filter((m) => m.members.length >= moduleMinSize);
   const hiddenCount = data.modules.length - shownModules.length;
-  modulesPanelTitle.textContent = leiden ? "Stable modules" : "Clusters";
-  modulesPanelMeta.textContent = `${data.modules.length} ${leiden ? "module" : "cluster"}${data.modules.length === 1 ? "" : "s"}${
+  modulesPanelTitle.textContent = `${leiden ? "Stable modules (Leiden)" : "Hierarchical clusters"}: ${data.modules.length}${
     data.clustering.provisional ? " · updating…" : ""
   }`;
+  modulesPanelMeta.textContent = `(${data.modules.length})`;
   modulesPanel.querySelectorAll(".modules-tab").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.mtab === modulesPanelTab));
   });
@@ -295,7 +301,7 @@ function renderModuleDetail(data) {
   moduleDetail.innerHTML = `<div class="section-head"><h4>${escapeHtml(m.name)}${
     m.title ? ` <span class="module-title">${escapeHtml(m.title)}</span>` : ""
   }</h4><button type="button" class="text-btn" id="moduleDetailClear">Show all</button></div>
-    ${m.desc ? `<p class="module-desc">${escapeHtml(m.desc)}</p>` : ""}
+    ${m.descNoGenes ? `<p class="module-desc">${escapeHtml(m.descNoGenes)}</p>` : ""}
     <p class="graph-node-note">${m.members.length} pathways${m.nSeeds ? `, ${m.nSeeds} seed${m.nSeeds === 1 ? "" : "s"}` : ""}. Most recurring genes: ${genesHtml}</p>
     <ul class="module-members">${memberItems}</ul>`;
 }
@@ -354,7 +360,31 @@ function clearModulePanelSelection() {
   if (modulesPanelData) renderModulesPanel();
 }
 
+// Right-hand side panel tabs: "Pathways in this graph" | "Clusters in this graph".
+function setGraphSideTab(tab) {
+  graphSideTab = tab === "clusters" ? "clusters" : "pathways";
+  document.querySelectorAll(".graph-side-tab").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.side === graphSideTab));
+  });
+  if (graphPathwaysPane) graphPathwaysPane.hidden = graphSideTab !== "pathways";
+  if (modulesPanel) modulesPanel.hidden = graphSideTab !== "clusters";
+  if (graphSideTab === "clusters") renderModulesPanel();
+}
+
+function syncClusterMethodButtons() {
+  document.querySelectorAll(".cluster-method-toggle").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.method === clusterMethod));
+  });
+}
+
 function attachModulesPanelEvents() {
+  document.querySelectorAll(".graph-side-tab").forEach((btn) => {
+    btn.addEventListener("click", () => setGraphSideTab(btn.dataset.side));
+  });
+  document.querySelectorAll(".cluster-method-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => setClusterMethod(btn.dataset.method, true));
+  });
+  setGraphSideTab(graphSideTab);
   if (!modulesPanel) return;
   modulesPanel.querySelectorAll(".modules-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
