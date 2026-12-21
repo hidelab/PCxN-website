@@ -239,7 +239,10 @@ function exportCsv() {
     "jaccard_index",
     pColumn,
     fdrColumn,
+    "module_a",
+    "module_b",
   ];
+  const moduleOf = pathwayModuleNames(edges);
   const rows = edges.map((e) => [
     e.pathway_a,
     e.pathway_b,
@@ -248,6 +251,8 @@ function exportCsv() {
     e.jaccard_index,
     e[pColumn],
     e[fdrColumn],
+    moduleOf.get(e.pathway_a) || "",
+    moduleOf.get(e.pathway_b) || "",
   ]);
   const csv = [header, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });

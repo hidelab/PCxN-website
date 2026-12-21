@@ -205,6 +205,7 @@ function renderGraphNodeTable() {
     graphNodeTableBody.appendChild(tr);
   });
   updateInterestStatus();
+  renderModulesPanel();
 }
 
 // Each panel is rendered independently: one panel failing (e.g. a CDN
@@ -311,7 +312,12 @@ function exportPathwayInfoCsv() {
     "pathway_genes",
     "genes_of_interest",
     "linked_pathways",
+    "module",
+    "module_description",
   ];
+  const visibleEdges = currentlyVisibleEdges();
+  const moduleOf = pathwayModuleNames(visibleEdges);
+  const moduleDesc = pathwayModuleDescriptions(visibleEdges);
   const lines = [
     header.map(csvField).join(","),
     ...rows.map((row) => {
@@ -331,6 +337,8 @@ function exportPathwayInfoCsv() {
         row.genes.join("; "),
         interest,
         links,
+        moduleOf.get(row.name) || "",
+        moduleDesc.get(row.name) || "",
       ]
         .map(csvField)
         .join(",");

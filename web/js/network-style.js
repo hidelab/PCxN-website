@@ -15,11 +15,25 @@ function edgeColor(correlation) {
 }
 
 // Query-set members use their group color; everything else is a neighbor.
+function moduleColor(clusterId) {
+  return MODULE_COLORS[((clusterId % MODULE_COLORS.length) + MODULE_COLORS.length) % MODULE_COLORS.length];
+}
+
+// Seeds/added pathways get their group colour as an outline when the fill shows something else.
+function fillHidesGroupColor() {
+  return scoreOverlayActive || colorBy === "module";
+}
+
+// Precedence: score overlay > module colour (Colour by Module) > group colour > neighbour colour.
 function nodeColor(node) {
   if (scoreOverlayActive && !isClusterLabelNode(node)) {
     const rec = pathwayScoreRecord(node.data("fullName") || node.id());
     if (rec && Number.isFinite(rec.auc)) return aucToColor(rec.auc);
     return SCORE_UNSCORED_COLOR;
+  }
+  if (colorBy === "module" && !isClusterLabelNode(node)) {
+    const clusterId = node.data("clusterId");
+    return clusterId == null ? MODULE_UNASSIGNED_COLOR : moduleColor(clusterId);
   }
   const groupColor = node.data("groupColor");
   if (groupColor) return cssColor(groupColor, NEIGHBOR_COLOR);
@@ -30,14 +44,14 @@ function nodeColor(node) {
 function nodeOverlayBorderWidth(node) {
   if (isClusterLabelNode(node)) return 0;
   if (node.hasClass("interest-hit")) return 4;
-  if (scoreOverlayActive && (node.data("groupColor") || node.data("role") === "added")) return 3;
+  if (fillHidesGroupColor() && (node.data("groupColor") || node.data("role") === "added")) return 3;
   return 0;
 }
 
 function nodeOverlayBorderColor(node) {
   if (isClusterLabelNode(node)) return "#ffffff";
   if (node.hasClass("interest-hit")) return INTEREST_RING;
-  if (scoreOverlayActive) {
+  if (fillHidesGroupColor()) {
     const groupColor = node.data("groupColor");
     if (groupColor) return cssColor(groupColor, NEIGHBOR_COLOR);
     if (node.data("role") === "added") return ADDED_COLOR;
@@ -98,11 +112,29 @@ const CLUSTER_STOPWORDS = new Set([
   "reference",
 ]);
 
+// Merge simple English plurals so "acid" and "acids" count as one word: -ies -> -y, -s -> "" (but keep -ss, -us,
+// -is endings such as "process", "virus", "analysis", and short words).
+// Words that look plural but are not (diseases, acronyms and names found in the pathway catalog).
+const SINGULAR_EXCEPTIONS = new Set([
+  "species", "series", "diabetes", "herpes", "sars", "aids", "rabies", "measles", "mumps", "lupus",
+  "gnas", "trans", "oxphos", "krebs", "adherens", "monocytogenes", "cgas", "ptdins", "imds", "lros",
+  "ranms", "pdzs", "nuclearrs", "nkcells", "dubs", "pips",
+]);
+
+function singularToken(t) {
+  if (SINGULAR_EXCEPTIONS.has(t)) return t;
+  if (t.length > 4 && /(xes|uses|sses|ches|shes)$/.test(t)) return t.slice(0, -2); // complexes, viruses, processes
+  if (t.length > 4 && t.endsWith("ies")) return `${t.slice(0, -3)}y`;
+  if (t.length > 3 && t.endsWith("s") && !/(ss|us|is)$/.test(t)) return t.slice(0, -1);
+  return t;
+}
+
 function clusterLabelTokens(name) {
   return String(name || "")
     .replace(/^Pathway\./, "")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
+    .map(singularToken)
     .filter((t) => t.length > 1 && !CLUSTER_STOPWORDS.has(t) && !/^\d+$/.test(t));
 }
 
@@ -136,6 +168,93 @@ function edgeSimilarityValue(edge, mode = clusterWeightMode) {
     return Number.isFinite(o) ? Math.max(0, Math.min(1, o)) : 0;
   }
   return Math.min(1, Math.abs(Number(edge.correlation) || 0));
+}
+
+function normalizeClusterMethod(value) {
+  return value === "leiden" ? "leiden" : "dendrogram";
+}
+
+function setClusterMethod(method, rerender = true) {
+  clusterMethod = normalizeClusterMethod(method);
+  if (clusterMethodSelect) clusterMethodSelect.value = clusterMethod;
+  lastPathwayClustering = null;
+  updateNetworkStyleLegend();
+  if (rerender && (cachedEdges || acrossViewAvailable())) renderAll();
+}
+
+// Weight of an edge for consensus Leiden (must be >= 0; 0 = not used for clustering).
+function moduleEdgeWeight(edge, mode = clusterWeightMode) {
+  if (!edge) return 0;
+  if (mode === "correlation" && CLUSTER_SIGN_POLICY === "positive-only") {
+    const r = Number(edge.correlation);
+    return Number.isFinite(r) && r > 0 ? Math.min(1, r) : 0;
+  }
+  return edgeSimilarityValue(edge, mode);
+}
+
+function moduleClusteringKey(names, weighted, mode) {
+  const parts = weighted.map((e) => `${e.a}\u0001${e.b}\u0001${e.w.toFixed(4)}`).sort();
+  return `${mode}|${CLUSTER_SIGN_POLICY}|${CONSENSUS_RUNS}|${CONSENSUS_SHARE}|${names.join("\u0002")}|${parts.join("\u0002")}`;
+}
+
+// Stable modules for the current edges. Cached by edge set. While a slider is being dragged
+// (deferModuleClustering), a cache miss reuses the previous modules for the pathways still shown and
+// schedules the full consensus run for when the dragging pauses.
+function computeModuleClustering(labels, edges, mode = clusterWeightMode) {
+  const weighted = [];
+  for (const e of edges || []) {
+    const w = moduleEdgeWeight(e, mode);
+    if (w > 0) weighted.push({ a: e.pathway_a, b: e.pathway_b, w });
+  }
+  const key = moduleClusteringKey(labels, weighted, mode);
+  if (moduleClusteringCache.has(key)) {
+    const hit = moduleClusteringCache.get(key);
+    moduleClusteringCache.delete(key);
+    moduleClusteringCache.set(key, hit); // refresh LRU position
+    return { ...hit, provisional: false };
+  }
+  if (deferModuleClustering && lastPathwayClustering && lastPathwayClustering.method === "leiden") {
+    scheduleModuleRecluster();
+    const shown = new Set(labels);
+    const modules = [];
+    for (const c of lastPathwayClustering.clusters) {
+      const kept = c.members.filter((name) => shown.has(name));
+      if (kept.length >= MODULE_MIN_SIZE) modules.push(kept);
+    }
+    const inModule = new Set(modules.flat());
+    return { modules, unassigned: labels.filter((name) => !inModule.has(name)), provisional: true };
+  }
+  const result = consensusModules(labels, weighted, {
+    runs: CONSENSUS_RUNS,
+    share: CONSENSUS_SHARE,
+    minSize: MODULE_MIN_SIZE,
+  });
+  moduleClusteringCache.set(key, result);
+  while (moduleClusteringCache.size > 16) {
+    moduleClusteringCache.delete(moduleClusteringCache.keys().next().value);
+  }
+  return { ...result, provisional: false };
+}
+
+function scheduleModuleRecluster() {
+  if (moduleReclusterTimer) clearTimeout(moduleReclusterTimer);
+  moduleReclusterTimer = setTimeout(() => {
+    moduleReclusterTimer = null;
+    if (clusterMethod !== "leiden") return;
+    lastPathwayClustering = null;
+    if (isAcrossScope()) applyAcrossScope();
+    else refreshNetworkFilterView();
+  }, 250);
+}
+
+// Runs a slider/cutoff handler with module clustering deferred (see computeModuleClustering).
+function withDeferredModuleClustering(fn) {
+  deferModuleClustering = clusterMethod === "leiden";
+  try {
+    return fn();
+  } finally {
+    deferModuleClustering = false;
+  }
 }
 
 function setClusterWeightMode(mode, rerender = true) {
@@ -277,9 +396,30 @@ function computePathwayClustering(edges, mode = clusterWeightMode) {
   const root = hierarchicalAverageLinkage(sim);
   const orderIdx = dendrogramLeafOrder(root);
   const order = orderIdx.map((i) => labels[i]);
-  const cut = chooseDendrogramCut(root, n);
   const assignment = new Map();
   const clusters = [];
+  if (clusterMethod === "leiden") {
+    const result = computeModuleClustering(labels, edges || [], mode);
+    result.modules.forEach((members, id) => {
+      clusters.push({ id, members, label: `M${id + 1}` });
+      for (const name of members) assignment.set(name, id);
+    });
+    annotateClusterDescriptions(clusters, labels, edges || []);
+    for (const c of clusters) if (c.shortDesc) c.label = `M${c.id + 1} ${c.shortDesc}`;
+    return {
+      mode,
+      method: "leiden",
+      labels,
+      order,
+      assignment,
+      clusters,
+      unassigned: result.unassigned,
+      provisional: result.provisional,
+      stable: !result.provisional,
+      cutHeight: null,
+    };
+  }
+  const cut = chooseDendrogramCut(root, n);
   const ranked = cut.groups
     .map((members) => members.map((i) => labels[i]))
     .sort((a, b) => b.length - a.length || String(a[0]).localeCompare(String(b[0])));
@@ -288,8 +428,11 @@ function computePathwayClustering(edges, mode = clusterWeightMode) {
     clusters.push({ id, members, label });
     for (const name of members) assignment.set(name, id);
   });
+  annotateClusterDescriptions(clusters, labels, edges || []);
+  for (const c of clusters) if (c.shortDesc) c.label = c.shortDesc;
   return {
     mode,
+    method: "dendrogram",
     labels,
     order,
     assignment,
@@ -321,6 +464,7 @@ function applyEnrichmentMapClusterIds(cyInst, edges) {
     const cluster = clustering.clusters.find((c) => c.id === clusterId);
     n.data("clusterId", clusterId);
     n.data("clusterLabel", cluster ? cluster.label : `cluster ${clusterId + 1}`);
+    n.data("clusterDesc", cluster && cluster.desc ? cluster.desc : "");
   });
 }
 
@@ -356,6 +500,7 @@ function placeHubMapClusterLabels(cyInst) {
         id: `__cluster_label_${clusterId}`,
         label,
         fullName: label,
+        clusterDesc: members[0].data("clusterDesc") || "",
         role: "cluster-label",
         groupName: "Cluster",
       },
@@ -368,6 +513,7 @@ function placeHubMapClusterLabels(cyInst) {
 }
 
 function afterNetworkLayout() {
+  applyPackedEdgeClasses();
   if (clusterLabelsEnabled()) placeHubMapClusterLabels(cy);
   fitNetwork();
 }
@@ -388,6 +534,19 @@ function fcoseIdealEdgeLength(edge) {
 }
 
 function clusterWeightLegendText() {
+  if (clusterMethod === "leiden") {
+    const by =
+      clusterWeightMode === "jaccard"
+        ? "Jaccard index"
+        : clusterWeightMode === "overlap"
+          ? "overlap coefficient"
+          : CLUSTER_SIGN_POLICY === "positive-only"
+            ? "positive correlation (r > 0)"
+            : "absolute correlation (|r|)";
+    return `Clusters are stable modules (consensus Leiden, ${CONSENSUS_RUNS} runs, together in ≥${Math.round(
+      CONSENSUS_SHARE * 100
+    )}%) by ${by}; heatmap order is hierarchical.`;
+  }
   if (clusterWeightMode === "jaccard") {
     return "Network and heatmap share hierarchical clusters by Jaccard index.";
   }
@@ -511,6 +670,22 @@ function nodeLabelWrapStyle() {
   }
   if (usesMapNodeStyle()) return { wrap: "wrap", maxWidth: px(70) };
   return { wrap: "ellipsis", maxWidth: px(80) };
+}
+
+function syncColorToggleButtons() {
+  document.querySelectorAll(".color-toggle").forEach((btn) => {
+    btn.setAttribute("aria-pressed", btn.dataset.color === colorBy ? "true" : "false");
+  });
+}
+
+function setColorBy(mode) {
+  colorBy = mode === "module" ? "module" : "group";
+  syncColorToggleButtons();
+  if (isCyLive()) cy.style(networkStyles());
+  if (lastQuery) {
+    renderLegend();
+    renderModulesPanel();
+  }
 }
 
 function syncNameToggleButtons() {

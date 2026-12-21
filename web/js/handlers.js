@@ -209,6 +209,8 @@ async function onReset() {
   setInterestPanelOpen(false);
   setClusterLabelsVisible(false, false);
   setFullNodeNames(false);
+  colorBy = "group";
+  syncColorToggleButtons();
   setNodeLabelSize("medium");
   setNodeLabelFont("sans");
   if (layoutSelect) layoutSelect.value = "fcose";
@@ -226,6 +228,9 @@ async function onReset() {
   hideThresholdBanner();
   hiddenGraphNames = new Set();
   closeGraphAddMenu();
+  selectedModuleId = null;
+  selectedPanelGene = null;
+  modulesPanelData = null;
   cachedEdges = null;
   updateEdgeScaleCaches([]);
   lastPathwayClustering = null;

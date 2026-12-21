@@ -36,6 +36,9 @@ function refreshNetworkFilterView() {
 }
 
 function onSliderChange() {
+  withDeferredModuleClustering(() => onSliderChangeNow());
+}
+function onSliderChangeNow() {
   corrManuallyAdjusted = true;
   corrCutoffInput.value = corrSlider.value;
   if (overlapCutoffInput && overlapSlider) overlapCutoffInput.value = overlapSlider.value;
@@ -50,6 +53,9 @@ function onSliderChange() {
 }
 
 function onGeneSetCutoffInputChange() {
+  withDeferredModuleClustering(() => onGeneSetCutoffInputChangeNow());
+}
+function onGeneSetCutoffInputChangeNow() {
   if (overlapSlider && overlapCutoffInput) {
     overlapSlider.value = String(readGeneSetCutoff(overlapCutoffInput, 0));
   }

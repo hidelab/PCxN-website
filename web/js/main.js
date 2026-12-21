@@ -112,6 +112,11 @@ if (clusterWeightSelect) {
     setClusterWeightMode(clusterWeightSelect.value, true);
   });
 }
+if (clusterMethodSelect) {
+  clusterMethodSelect.addEventListener("change", () => {
+    setClusterMethod(clusterMethodSelect.value, true);
+  });
+}
 if (clusterLabelsToggle) {
   clusterLabelsToggle.addEventListener("click", () => {
     setClusterLabelsVisible(!showClusterLabels, true);
@@ -123,6 +128,9 @@ if (edgeContrastToggle) {
     setEdgeContrastScale(!edgeContrastScale, true);
   });
 }
+document.querySelectorAll(".color-toggle").forEach((btn) => {
+  btn.addEventListener("click", () => setColorBy(btn.dataset.color));
+});
 document.querySelectorAll(".name-toggle").forEach((btn) => {
   btn.addEventListener("click", () => setFullNodeNames(btn.dataset.names === "full"));
 });
@@ -424,6 +432,7 @@ document.querySelectorAll(".landing-gene-example").forEach((btn) => {
 });
 
 attachLandingPathwayEvents();
+attachModulesPanelEvents();
 setHomeLink();
 resetGroups();
 init();
