@@ -68,7 +68,7 @@ pcxn_v2_website/
 |   `-- fixtures/             # tiny bundled input used by `make smoke`
 |-- web/                      # the production site (GitHub Pages root)
 |   |-- index.html  api.html  documentation.html
-|   `-- css/  js/  images/    # styles, scripts (app.js, config.js), logos and example figures
+|   `-- css/  js/  images/    # styles; scripts (config.js + app split into js/*.js, loaded in order by index.html; main.js last); logos and example figures
 |-- scripts/                  # operational tasks
 |   |-- audits/               # check_hf_dataset.py and other by-hand checks
 |   |-- hooks/  replay/       # git hooks; targeted output patches

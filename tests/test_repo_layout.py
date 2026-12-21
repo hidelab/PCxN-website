@@ -8,7 +8,7 @@ ROOT_FILES = [
     "pyproject.toml", "requirements.txt", "requirements-dev.txt",
     ".env.example", ".gitignore", ".gitattributes",
 ]
-WEB_FILES = ["index.html", "documentation.html", "api.html", "js/app.js", "js/config.js", "css/style.css", "css/theme-humanbase.css", "images/favicon.svg", "images/pcxn.png"]
+WEB_FILES = ["index.html", "documentation.html", "api.html", "js/config.js", "css/style.css", "css/theme-humanbase.css", "images/favicon.svg", "images/pcxn.png"]
 
 
 def test_standard_root_files_exist():
@@ -36,3 +36,14 @@ def test_no_large_tracked_files():
         p = ROOT / f
         if p.is_file():
             assert p.stat().st_size < 50 * 1024 * 1024, f"{f} exceeds 50 MB"
+
+
+def test_index_local_scripts_exist_and_main_loads_last():
+    import re
+    html = (ROOT / "web" / "index.html").read_text()
+    local = re.findall(r'<script src="(js/[^"?]+)', html)
+    assert local[0] == "js/config.js" and local[-1] == "js/main.js"
+    for rel in local:
+        assert (ROOT / "web" / rel).is_file(), f"missing web/{rel}"
+    on_disk = {f"js/{p.name}" for p in (ROOT / "web" / "js").glob("*.js")}
+    assert on_disk == set(local), f"unreferenced or missing scripts: {on_disk ^ set(local)}"
