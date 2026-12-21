@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;650;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=93">
+<link rel="stylesheet" href="css/style.css?v=94">
 <link rel="stylesheet" href="css/theme-humanbase.css?v=15">
 </head>
 <body>
@@ -397,10 +397,54 @@ MDM2	-1.1"></textarea>
             <p id="scoreLegendNote" class="legend-note" hidden>Node fill is pathway AUC from the gene-score test (blue = down, red = up; color scale capped at 0.25–0.75). Edge color is still GTEx correlation (red positive, blue negative). Solid edges agree with those scores; dashed edges are discordant with GTEx. Dashed does not mean the tissue rewired.</p>
           </div>
           <div class="graph-nodes">
-            <details id="modulesPanel" class="modules-panel" open hidden>
-              <summary><span id="modulesPanelTitle">Clusters</span> <span id="modulesPanelMeta" class="graph-node-meta"></span></summary>
+            <div class="graph-side-tabs" role="tablist" aria-label="Graph side panel">
+              <button type="button" class="graph-side-tab" role="tab" id="sideTabPathways" data-side="pathways" aria-selected="true" aria-controls="graphPathwaysPane">Pathways in this graph</button>
+              <button type="button" class="graph-side-tab" role="tab" id="sideTabClusters" data-side="clusters" aria-selected="false" aria-controls="modulesPanel">Clusters in this graph <span id="modulesPanelMeta" class="graph-side-count"></span></button>
+            </div>
+            <div id="graphPathwaysPane" class="graph-side-pane" role="tabpanel" aria-labelledby="sideTabPathways">
+              <div class="section-head">
+                <h3 class="visually-hidden">Pathways in this graph</h3>
+                <div class="graph-node-tools">
+                  <span id="graphNodeMeta" class="graph-node-meta"></span>
+                  <button type="button" id="graphShowAll" hidden>Show all</button>
+                </div>
+              </div>
+              <p class="graph-node-note">Click a pathway name to select it on the network. Uncheck a row to take that node out of the graph. Linked Pathways opens the partners it connects to in this view. Overlap vs r plots gene overlap against co-activity.</p>
+              <div class="graph-add combobox">
+                <label class="field-label" for="graphAddInput">Add a pathway to the graph</label>
+                <div class="graph-add-row">
+                  <input id="graphAddInput" class="group-pathway-input" type="search" placeholder="Search catalog…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="graphAddMenu">
+                  <button type="button" id="graphAddButton">Add</button>
+                </div>
+                <ul id="graphAddMenu" class="combobox-menu" hidden></ul>
+              </div>
+              <div class="graph-node-table-wrap">
+                <table id="graphNodeTable">
+                  <thead>
+                    <tr>
+                      <th scope="col">In graph</th>
+                      <th scope="col">Pathway</th>
+                      <th scope="col">Role</th>
+                      <th scope="col" class="sortable-th">
+                        <button type="button" id="graphSortEdgesBtn" class="sort-th-btn" aria-sort="none">
+                          Edges <span class="sort-ind" aria-hidden="true"></span>
+                        </button>
+                      </th>
+                      <th scope="col">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div id="modulesPanel" class="modules-panel graph-side-pane" role="tabpanel" aria-labelledby="sideTabClusters" hidden>
               <div class="modules-panel-tools">
-                <div class="network-style" role="group" aria-label="Modules panel view">
+                <div class="network-style" role="group" aria-label="Clustering method">
+                  <span class="field-label">Method</span>
+                  <button type="button" class="style-toggle cluster-method-toggle" data-method="dendrogram" aria-pressed="true" title="Hierarchical clustering cut into clusters C1, C2, … (the original method)">Hierarchical</button>
+                  <button type="button" class="style-toggle cluster-method-toggle" data-method="leiden" aria-pressed="false" title="Stable modules M1, M2, … from consensus Leiden (100 runs, together in ≥90%); unstable pathways stay unassigned">Leiden</button>
+                </div>
+                <div class="network-style" role="group" aria-label="Clusters view">
                   <button type="button" class="style-toggle modules-tab" data-mtab="modules" aria-pressed="true" title="One row per cluster or module">Modules</button>
                   <button type="button" class="style-toggle modules-tab" data-mtab="genes" aria-pressed="false" title="Genes of interest (or the most recurring genes) and the module each mostly falls in">Genes</button>
                 </div>
@@ -408,44 +452,11 @@ MDM2	-1.1"></textarea>
                   <input id="moduleMinSize" type="number" min="1" max="100" step="1" value="2">
                 </label>
               </div>
-              <p class="graph-node-note">Click a module to show only its pathways on the network; click it again, Show all, or the network background to clear. Cluster method and Cluster by (above) decide how modules are formed.</p>
+              <h3 id="modulesPanelTitle" class="modules-panel-title">Clusters</h3>
+              <p class="graph-node-note">Click a module to show only its pathways on the network; click it again, Show all, or the network background to clear. Cluster by (Graphic options) decides which edges form the modules.</p>
               <p id="modulesPanelNote" class="graph-node-note modules-panel-note"></p>
               <div id="modulesPanelBody"></div>
               <div id="moduleDetail" class="module-detail" hidden></div>
-            </details>
-            <div class="section-head">
-              <h3>Pathways in this graph</h3>
-              <div class="graph-node-tools">
-                <span id="graphNodeMeta" class="graph-node-meta"></span>
-                <button type="button" id="graphShowAll" hidden>Show all</button>
-              </div>
-            </div>
-            <p class="graph-node-note">Click a pathway name to select it on the network. Uncheck a row to take that node out of the graph. Linked Pathways opens the partners it connects to in this view. Overlap vs r plots gene overlap against co-activity.</p>
-            <div class="graph-add combobox">
-              <label class="field-label" for="graphAddInput">Add a pathway to the graph</label>
-              <div class="graph-add-row">
-                <input id="graphAddInput" class="group-pathway-input" type="search" placeholder="Search catalog…" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="graphAddMenu">
-                <button type="button" id="graphAddButton">Add</button>
-              </div>
-              <ul id="graphAddMenu" class="combobox-menu" hidden></ul>
-            </div>
-            <div class="graph-node-table-wrap">
-              <table id="graphNodeTable">
-                <thead>
-                  <tr>
-                    <th scope="col">In graph</th>
-                    <th scope="col">Pathway</th>
-                    <th scope="col">Role</th>
-                    <th scope="col" class="sortable-th">
-                      <button type="button" id="graphSortEdgesBtn" class="sort-th-btn" aria-sort="none">
-                        Edges <span class="sort-ind" aria-hidden="true"></span>
-                      </button>
-                    </th>
-                    <th scope="col">Details</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
             </div>
           </div>
         </div>
@@ -684,29 +695,29 @@ MDM2	-1.1"></textarea>
 <script src="https://cdn.jsdelivr.net/npm/datatables.net-dt@3.0.4/js/dataTables.dataTables.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvasxpress@69.6.1/src/canvasXpress.js"></script>
 <script src="js/config.js?v=2"></script>
-<script src="js/dom.js?v=105"></script>
-<script src="js/state.js?v=105"></script>
-<script src="js/ui-state.js?v=105"></script>
-<script src="js/data-access.js?v=105"></script>
-<script src="js/thresholds.js?v=105"></script>
-<script src="js/url-state.js?v=105"></script>
-<script src="js/bootstrap.js?v=105"></script>
-<script src="js/pathway-menus.js?v=105"></script>
-<script src="js/gene-scoring.js?v=105"></script>
-<script src="js/genes-of-interest.js?v=105"></script>
-<script src="js/from-genes.js?v=105"></script>
-<script src="js/query.js?v=105"></script>
-<script src="js/handlers.js?v=105"></script>
-<script src="js/filters.js?v=105"></script>
-<script src="js/overlap-scatter.js?v=105"></script>
-<script src="js/results.js?v=105"></script>
-<script src="js/modules.js?v=105"></script>
-<script src="js/network-style.js?v=105"></script>
-<script src="js/network.js?v=105"></script>
-<script src="js/table-export.js?v=105"></script>
-<script src="js/across-heatmap.js?v=105"></script>
-<script src="js/module-descriptions.js?v=105"></script>
-<script src="js/modules-panel.js?v=105"></script>
-<script src="js/main.js?v=105"></script>
+<script src="js/dom.js?v=106"></script>
+<script src="js/state.js?v=106"></script>
+<script src="js/ui-state.js?v=106"></script>
+<script src="js/data-access.js?v=106"></script>
+<script src="js/thresholds.js?v=106"></script>
+<script src="js/url-state.js?v=106"></script>
+<script src="js/bootstrap.js?v=106"></script>
+<script src="js/pathway-menus.js?v=106"></script>
+<script src="js/gene-scoring.js?v=106"></script>
+<script src="js/genes-of-interest.js?v=106"></script>
+<script src="js/from-genes.js?v=106"></script>
+<script src="js/query.js?v=106"></script>
+<script src="js/handlers.js?v=106"></script>
+<script src="js/filters.js?v=106"></script>
+<script src="js/overlap-scatter.js?v=106"></script>
+<script src="js/results.js?v=106"></script>
+<script src="js/modules.js?v=106"></script>
+<script src="js/network-style.js?v=106"></script>
+<script src="js/network.js?v=106"></script>
+<script src="js/table-export.js?v=106"></script>
+<script src="js/across-heatmap.js?v=106"></script>
+<script src="js/module-descriptions.js?v=106"></script>
+<script src="js/modules-panel.js?v=107"></script>
+<script src="js/main.js?v=106"></script>
 </body>
 </html>

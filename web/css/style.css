@@ -1920,3 +1920,29 @@ dialog button { margin-top: 8px; }
 .module-gene-n { color: var(--muted); }
 .module-desc { margin: 4px 0 0; font-size: 0.85rem; }
 .modules-table .module-swatch { display: inline-block; vertical-align: -1px; margin-right: 6px; }
+
+/* Right-hand side panel tabs (Pathways in this graph | Clusters in this graph) */
+.graph-side-tabs {
+  display: flex;
+  gap: 0;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.graph-side-tab {
+  flex: 1 1 auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  background: #e0e0e0;
+  color: #000;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+.graph-side-tab + .graph-side-tab { border-left: 0; }
+.graph-side-tab[aria-selected="true"] { background: #fff; }
+.graph-side-count { font-weight: 400; color: var(--muted); }
+.modules-panel { border-bottom: 0; padding-bottom: 0; }
+.modules-panel-title { margin: 4px 0 2px; font-size: 0.95rem; }
+.network-main .graph-nodes .graph-side-tabs { position: sticky; top: 0; z-index: 2; background: #fff; }

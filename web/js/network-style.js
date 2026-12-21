@@ -177,6 +177,7 @@ function normalizeClusterMethod(value) {
 function setClusterMethod(method, rerender = true) {
   clusterMethod = normalizeClusterMethod(method);
   if (clusterMethodSelect) clusterMethodSelect.value = clusterMethod;
+  syncClusterMethodButtons();
   lastPathwayClustering = null;
   updateNetworkStyleLegend();
   if (rerender && (cachedEdges || acrossViewAvailable())) renderAll();
