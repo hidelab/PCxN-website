@@ -18,6 +18,8 @@ function refreshNetworkFilterView() {
       syncNetworkElements(visible);
       renderGraphNodeTable();
       renderLegend();
+      updateResultMeta();
+      updateCutoffReset();
       return;
     } catch (err) {
       console.error("Incremental network update failed:", err);
@@ -27,6 +29,8 @@ function refreshNetworkFilterView() {
     try {
       renderPathwayInfoTable();
       renderLegend();
+      updateResultMeta();
+      updateCutoffReset();
       return;
     } catch (err) {
       console.error("Pathway table update failed:", err);
@@ -64,6 +68,37 @@ function onGeneSetCutoffInputChangeNow() {
   }
   updateSliderLabels();
   writeUrlState();
+  if (!results || results.hidden) return;
+  if (isAcrossScope()) {
+    applyAcrossScope();
+    return;
+  }
+  refreshNetworkFilterView();
+}
+
+function onCorrCutoffInputChange(event) {
+  const commit = !event || event.type === "change";
+  withDeferredModuleClustering(() => onCorrCutoffInputChangeNow(commit));
+}
+function onCorrCutoffInputChangeNow(commit) {
+  const max = Number(corrSlider && corrSlider.max) || 1;
+  const raw = String(corrCutoffInput.value ?? "").trim();
+  const n = parseFloat(raw);
+  // Number inputs report an empty value while the user is still typing a
+  // decimal such as "0." — rewriting the field then would drop the decimal.
+  if (!Number.isFinite(n)) {
+    if (!commit) return;
+    const fallback = Number(corrSlider && corrSlider.value);
+    corrCutoffInput.value = String(Number.isFinite(fallback) ? fallback : 0);
+    return;
+  }
+  const value = Math.max(0, Math.min(max, n));
+  if (commit) corrCutoffInput.value = String(value);
+  if (corrSlider) corrSlider.value = String(value);
+  corrManuallyAdjusted = true;
+  updateSliderLabels();
+  writeUrlState();
+  if (!results || results.hidden) return;
   if (isAcrossScope()) {
     applyAcrossScope();
     return;

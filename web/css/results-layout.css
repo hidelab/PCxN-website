@@ -1,0 +1,264 @@
+/* Results page layout. Loads last, after network-panel.css. */
+
+/* Heading, count line, Add or remove tissues */
+.results-bar { flex-wrap: wrap; gap: 8px 14px; }
+.results-bar h2 { margin: 0; font-size: 20px; line-height: 26px; }
+#result-meta { flex: 1 1 240px; }
+.tissue-edit { position: relative; }
+.tissue-edit-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: min(340px, calc(100vw - 48px));
+  padding: 12px;
+  border: 1px solid var(--hb-line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(27, 36, 48, 0.18);
+}
+.tissue-edit-panel input[type="search"] { width: 100%; }
+.tissue-edit-panel ul { max-height: 260px; margin: 8px 0; padding: 0; overflow: auto; list-style: none; }
+.tissue-edit-panel li label { display: flex; align-items: center; gap: 8px; padding: 6px 4px; cursor: pointer; }
+.tissue-edit-panel li label:hover { background: var(--hb-teal-soft); }
+.tissue-edit-panel p { margin: 0 0 8px; color: var(--hb-muted); font-size: 0.85rem; }
+.tissue-edit-actions { display: flex; gap: 8px; }
+.tissue-undo { margin: 0 0 8px; font-size: 0.9rem; }
+.stale-results-banner {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid #d7b56d;
+  border-radius: 8px;
+  background: #fff8e8;
+  color: #6b4e16;
+  font-size: 0.95rem;
+}
+.tissue-tab-list .tissue-tab { padding-right: 10px; }
+.tissue-tab-list .tissue-tab-across { max-width: none; }
+
+/* Toolbar: actions on one row, sliders on one slim row under it */
+.network-tools-actions { width: 100%; margin-left: 0; }
+.network-tools-actions .toolbar-spacer { flex: 1 1 auto; }
+#interestSearchButton.is-active,
+#graphicOptionsButton[aria-expanded="true"] {
+  border-color: var(--hb-teal);
+  background: var(--hb-teal-soft);
+  color: var(--hb-teal-dark);
+}
+#live-filters { gap: 6px 18px; margin: 0 0 8px; padding: 4px 0; border-bottom: 0; }
+#live-filters .field-row { margin: 0; }
+#live-filters .field-row label { text-transform: none; white-space: nowrap; }
+#live-filters input[type="range"] { flex: 0 1 110px; width: 110px; min-width: 70px; }
+
+/* Selection bar */
+.node-info { padding: 6px 10px; border-radius: 6px; }
+.node-info.is-active { background: var(--hb-teal-soft); color: var(--hb-ink); }
+
+/* Right column */
+.network-side { min-width: 0; }
+.graphic-options-panel,
+.network-side .interest-genes-panel {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--hb-line);
+  border-radius: 10px;
+  background: #fff;
+}
+.network-side .interest-genes { padding: 0; border: 0; }
+.graphic-options-panel .graphic-options { padding: 0; border: 0; }
+.graphic-options-panel .network-tools-row { flex-direction: column; align-items: flex-start; }
+.graph-side-tools { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+
+/* Gene search results */
+.gene-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.gene-chip { padding: 3px 10px; border-radius: 999px; }
+.gene-chip span { color: var(--hb-muted); font-weight: 400; }
+.gene-chip[aria-pressed="true"] { border-color: #b45309; background: #fdf1e3; color: #7c3a05; }
+
+/* Group letters and pathway list */
+.group-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+#graphNodeTable .graph-group-row th { position: static; padding: 8px 10px; background: var(--hb-paper); }
+#graphNodeTable .num { text-align: right; white-space: nowrap; }
+#graphNodeTable .graph-details { margin-top: 4px; }
+#graphNodeTable td.has-hits { color: #b45309; font-weight: 700; }
+
+/* The browser's own rule for hidden is weaker than the display rules above. */
+#results [hidden] { display: none !important; }
+
+@media (max-width: 980px) {
+  #live-filters .field-row { flex: 1 1 100%; justify-content: space-between; }
+  #live-filters input[type="range"] { flex: 0 1 55%; }
+}
+
+/* ---------- Layout matching the results mockup ---------- */
+
+/* Slider row: "Show edges with" then label, slider, value for each cutoff */
+#live-filters { align-items: center; gap: 6px 22px; font-size: 15px; }
+#live-filters .cutoff-intro { color: var(--hb-muted); white-space: nowrap; }
+#live-filters .field-row { gap: 10px; }
+#live-filters .field-row label { font-size: 15px; font-weight: 600; color: var(--hb-ink); letter-spacing: 0; }
+#live-filters input[type="range"] { flex: 0 1 130px; width: 130px; }
+#live-filters input[type="range"]::-webkit-slider-runnable-track { background: #d5dde5; }
+#live-filters input[type="range"]::-webkit-slider-thumb { background: var(--hb-teal); }
+#live-filters input[type="range"]::-moz-range-thumb { background: var(--hb-teal); }
+#live-filters .cutoff-value { min-width: 3.6em; color: var(--hb-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Graph card: the selection line sits on top of the graph, zoom buttons at its bottom left */
+.graph-card {
+  border: 1px solid var(--hb-line);
+  border-radius: 10px;
+  background: #fafcfd;
+  overflow: hidden;
+}
+.graph-card .node-info {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--hb-line);
+  border-radius: 0;
+  background: #fff;
+  color: var(--hb-ink);
+  font-size: 15px;
+}
+.graph-card .node-info.is-active { background: var(--hb-teal-soft); }
+.graph-card .node-info .text-btn { margin-left: 10px; }
+.graph-card #cy { border: 0 !important; border-radius: 0 !important; }
+.graph-card .cy-nav {
+  top: auto;
+  bottom: 14px;
+  left: 14px;
+  flex-direction: row;
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--hb-line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+}
+.graph-card .cy-nav button {
+  width: auto;
+  min-width: 44px;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.graph-card .cy-nav button + button { border-left: 1px solid var(--hb-line); }
+.graph-card .threshold-banner { left: 12px; }
+
+/* Legend under the graph, on one wrapping line */
+#legend ul { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0; list-style: none; }
+#legend li { display: inline-flex; align-items: center; gap: 2px; color: var(--hb-ink); font-size: 15px; }
+#legend .group-letter { width: 24px; height: 24px; font-size: 13px; margin-right: 8px; }
+
+/* Right column: gene search card, then tabs with the download button on the same row */
+.network-side .interest-genes-panel { background: var(--hb-paper); padding: 16px 18px; }
+.network-side .interest-genes-panel-head h3 { font-size: 17px; }
+.interest-unknown { color: var(--error-text, #8a2f28) !important; }
+.network-side .interest-genes-actions { display: flex; gap: 22px; margin-top: 6px; }
+.network-side .gene-chip { padding: 5px 12px; font-size: 15px; font-weight: 700; border-radius: 6px; border-color: #b45309; background: #fff; color: var(--hb-ink); }
+.network-side .gene-chip span { margin-left: 4px; }
+.network-side .gene-chip[aria-pressed="true"] { background: #fdf1e3; }
+
+.graph-side-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--hb-line);
+}
+.network-main .graph-nodes .graph-side-head { position: sticky; top: 0; z-index: 2; background: #fff; }
+.graph-side-head .graph-side-tabs,
+.network-main .graph-nodes .graph-side-head .graph-side-tabs { position: static; margin: 0; border-bottom: 0; gap: 22px; background: none; }
+.graph-side-head .graph-side-tab {
+  flex: 0 0 auto;
+  margin: 0 0 -1px;
+  padding: 8px 0 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--hb-muted);
+  font-size: 17px;
+  font-weight: 600;
+}
+.graph-side-head .graph-side-tab:hover { background: none; color: var(--hb-teal-dark); }
+.graph-side-head .graph-side-tab[aria-selected="true"] { color: var(--hb-teal-dark); border-bottom-color: var(--hb-teal); background: none; }
+.graph-side-head .graph-side-tab .graph-side-count { color: inherit; font-weight: inherit; }
+.graph-side-head #downloadSideTable { margin: 0 0 6px; }
+.graph-side-tools { display: none; }
+
+#graphPathwaysPane .graph-node-tools:empty,
+#graphPathwaysPane .section-head:has(.graph-node-meta:empty):has(#graphShowAll[hidden]) { display: none; }
+#graphPathwaysPane .graph-add-row .group-pathway-input { height: 44px; font-size: 16px; padding: 0 12px; }
+#graphPathwaysPane #graphAddButton { height: 44px; padding: 0 16px; }
+
+/* Pathway list: one box per group, its column labels in the group heading */
+#graphPathwaysPane .graph-node-table-wrap { border: 0; background: none; max-height: none; overflow: visible; }
+#graphNodeTable { border-collapse: separate; border-spacing: 0; font-size: 15px; }
+#graphNodeTable thead { display: none; }
+#graphNodeTable .graph-group-row th {
+  position: static;
+  padding: 18px 8px 8px;
+  border: 0;
+  background: none;
+  color: var(--hb-ink);
+  font-size: 16px;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+#graphNodeTable tbody tr.graph-group-row:first-child th { padding-top: 4px; }
+#graphNodeTable .graph-group-row th:first-child { padding-left: 0; }
+#graphNodeTable .graph-group-title { display: inline-flex; align-items: center; gap: 4px; }
+#graphNodeTable .graph-group-title .group-letter { width: 28px; height: 28px; font-size: 14px; margin-right: 8px; flex: none; }
+#graphNodeTable th.graph-col-head { color: var(--hb-muted); font-size: 15px; font-weight: 600; text-align: right; white-space: nowrap; }
+#graphNodeTable .graph-edges-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+#graphNodeTable .graph-edges-sort:hover { color: var(--hb-teal-dark); background: none; }
+#graphNodeTable tr.graph-card-row td { padding: 10px 12px; border-bottom: 1px solid #edf1f4; background: #fff; vertical-align: middle; }
+#graphNodeTable tr.graph-card-row td:first-child { border-left: 1px solid var(--hb-line); width: 24px; }
+#graphNodeTable tr.graph-card-row td:last-child { border-right: 1px solid var(--hb-line); padding-right: 16px; }
+#graphNodeTable tr.graph-card-row.is-first td { border-top: 1px solid var(--hb-line); }
+#graphNodeTable tr.graph-card-row.is-last td { border-bottom: 1px solid var(--hb-line); }
+#graphNodeTable tr.graph-card-row.is-first td:first-child { border-top-left-radius: 8px; }
+#graphNodeTable tr.graph-card-row.is-first td:last-child { border-top-right-radius: 8px; }
+#graphNodeTable tr.graph-card-row.is-last td:first-child { border-bottom-left-radius: 8px; }
+#graphNodeTable tr.graph-card-row.is-last td:last-child { border-bottom-right-radius: 8px; }
+#graphNodeTable tr.graph-card-row.is-selected td { background: var(--hb-teal-soft); }
+#graphNodeTable tr.graph-card-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--hb-teal); }
+#graphNodeTable .graph-select-btn { color: var(--hb-ink); text-decoration: none; font-size: 15px; }
+#graphNodeTable .graph-select-btn:hover { color: var(--hb-teal-dark); text-decoration: underline; }
+#graphNodeTable .graph-details { font-size: 13px; }
+
+/* Toolbar and sliders sit in the graph column, so the right column starts level with the toolbar */
+.network-main { align-items: start; }
+.network-visual .network-section-head { margin: 0 0 10px; padding: 0; border: 0; }
+.network-visual .network-tools-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.network-visual #live-filters { margin: 0 0 12px; padding: 0; }
+.network-main .network-side { padding-top: 0; }
+/* Cutoffs: one row on wide screens (sliders shrink to fit); on narrower ones the row wraps between cutoffs */
+@media (min-width: 981px) {
+  .network-visual #live-filters { flex-wrap: wrap; gap: 6px 16px; }
+  .network-visual #live-filters .field-row { flex: 0 1 auto; gap: 8px; }
+  .network-visual #live-filters .field-row label,
+  .network-visual #live-filters .cutoff-value { flex: none; }
+  .network-visual #live-filters input[type="range"] { flex: 0 1 110px; width: 110px; min-width: 60px; }
+}
+@media (min-width: 1400px) {
+  .network-visual #live-filters { flex-wrap: nowrap; }
+  .network-visual #live-filters .field-row { flex: 1 1 auto; min-width: 0; }
+  .network-visual #live-filters input[type="range"] { flex: 1 1 60px; width: 60px; min-width: 50px; max-width: 140px; }
+}

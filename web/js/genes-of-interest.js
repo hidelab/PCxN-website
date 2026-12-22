@@ -140,6 +140,7 @@ function graphPathwaysWithInterestHit() {
 
 function updateInterestStatus() {
   if (!interestGenesStatus) return;
+  renderInterestResults();
   if (!interestApplied) {
     interestGenesStatus.textContent = "";
     if (interestLegendNote) interestLegendNote.hidden = true;
@@ -169,6 +170,7 @@ function applyInterestNodeClasses() {
       const name = node.data("fullName") || node.id();
       const hits = pathwayInterestHits(name);
       node.data("interestCount", hits.length);
+      node.data("label", nodeGraphLabel(name));
       if (hits.length) node.addClass("interest-hit");
       else node.removeClass("interest-hit");
     });
@@ -209,6 +211,7 @@ async function applyInterestOverlay() {
     await ensureGeneMembership();
     const resolved = resolveInterestTokens(tokens);
     interestApplied = true;
+    interestEditing = false;
     interestMatchKeys = resolved.matchKeys;
     interestRecognized = resolved.recognized;
     interestUnrecognized = resolved.unrecognized;
@@ -238,6 +241,8 @@ function useFromGenesListForInterest() {
 }
 
 function onClearInterest() {
+  interestEditing = false;
+  if (selectedPanelGene) clearNetworkNodeSelection();
   clearInterestState();
   refreshInterestOverlay();
 }
@@ -306,7 +311,7 @@ function showNoGenesOfInterestDialog(pathwayName) {
   if (copyInterestGenesButton) copyInterestGenesButton.hidden = true;
   genesDialogList.innerHTML = `<div class="genes-dialog-empty">
     <p>No genes of interest are specified for this network.</p>
-    <p>To add them: click <strong>Search genes in network</strong> above the graph, paste gene symbols or Entrez IDs, then <strong>Apply</strong>. Pathways that contain those genes get a brown ring, and this link will list the matches in the pathway.</p>
+    <p>To add them: click <strong>Search genes in network</strong> above the graph, paste gene symbols or Entrez IDs, then <strong>Apply</strong>. Pathways that contain those genes get a brown ring and a gene count, and this link will list the matches in the pathway.</p>
     <p><button type="button" class="text-btn" id="interestGenesOpenFromDialog">Open gene search panel</button></p>
   </div>`;
   genesDialog.showModal();

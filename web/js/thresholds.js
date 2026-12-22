@@ -85,6 +85,7 @@ function syncCorrControls(value, writeUrl = true) {
   const str = Number.isFinite(n) ? String(n) : "0";
   corrCutoffInput.value = str;
   if (Number(corrSlider.max) < n) corrSlider.max = n;
+  if (corrCutoffInput) corrCutoffInput.max = String(Math.max(1, Number(corrSlider.max) || 1));
   corrSlider.value = str;
   updateSliderLabels();
   if (writeUrl) writeUrlState();

@@ -43,6 +43,7 @@ async function init() {
     await onGo();
   } else {
     updateLandingState();
+    if (startMode === "genes") openFromGenes(landingTargetGroup());
   }
 }
 
@@ -208,7 +209,6 @@ async function loadTissue(tissueId) {
   closeAllGroupMenus();
   indexMeta.textContent = "";
   setStatus("");
-  if (startMode === "pathways" && landing && !landing.hidden) openLandingPathwayMenu();
 }
 
 const SOURCE_DB_LABELS = {

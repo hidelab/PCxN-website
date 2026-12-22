@@ -50,10 +50,14 @@ function writeUrlState() {
   if (lastQuery) {
     if (isAcrossScope()) params.set("scope", ACROSS_SCOPE_ID);
     params.set("tab", activeTab === "across" ? "heatmap" : activeTab);
-    params.set("acrossK", String(acrossK));
-    if (acrossRowMode === ACROSS_ROW_REPEAT) params.set("acrossRows", ACROSS_ROW_REPEAT);
+    params.delete("acrossRows");
     if (acrossEdgeMode === ACROSS_EDGE_FLIP || acrossEdgeMode === ACROSS_EDGE_SAME) {
       params.set("acrossEdges", acrossEdgeMode);
+    }
+    if (acrossHeatSignMode === ACROSS_EDGE_FLIP || acrossHeatSignMode === ACROSS_EDGE_SAME) {
+      params.set("acrossHeatSigns", acrossHeatSignMode);
+    } else {
+      params.delete("acrossHeatSigns");
     }
   }
   const next = `${window.location.pathname}?${params.toString()}`;
@@ -63,8 +67,8 @@ function writeUrlState() {
 function applyUrlFields() {
   const params = new URLSearchParams(window.location.search);
   const start = params.get("start");
-  if (start === "genes" || start === "scores" || start === "pathways" || start === "keywords") {
-    setStartMode(start === "keywords" ? "pathways" : start, false);
+  if (start === "genes" || start === "pathways" || start === "keywords") {
+    setStartMode(start === "genes" ? "genes" : "pathways", false);
   }
   if (params.get("collection") && collectionSelect.querySelector(`option[value="${CSS.escape(params.get("collection"))}"]`)) {
     collectionSelect.value = params.get("collection");
@@ -73,15 +77,10 @@ function applyUrlFields() {
   if (params.get("corr")) corrCutoffInput.value = params.get("corr");
   if (params.get("overlap") && overlapCutoffInput) overlapCutoffInput.value = params.get("overlap");
   if (params.get("jaccard") && jaccardCutoffInput) jaccardCutoffInput.value = params.get("jaccard");
-  const kParam = params.get("acrossK");
-  if (kParam != null && kParam !== "") {
-    acrossK = clampAcrossK(kParam);
-    if (acrossKInput) acrossKInput.value = String(acrossK);
-  }
-  acrossRowMode = normalizeAcrossRowMode(params.get("acrossRows"));
-  syncAcrossRowToggleButtons();
   acrossEdgeMode = normalizeAcrossEdgeMode(params.get("acrossEdges"));
   syncAcrossEdgeToggleButtons();
+  acrossHeatSignMode = normalizeAcrossHeatSignMode(params.get("acrossHeatSigns"));
+  syncAcrossHeatSignToggleButtons();
   const scopeParam = params.get("scope");
   const tabParam = params.get("tab");
   if (scopeParam === ACROSS_SCOPE_ID || tabParam === "across") {
@@ -179,6 +178,7 @@ function renderBackgroundSelect() {
 
 async function onBackgroundChange() {
   const sel = el("backgroundSelect");
+  if (queryBusy) return;
   if (!sel || sel.value === activeBackgroundId) return;
   clearError();
   setBusy(true);

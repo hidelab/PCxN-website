@@ -183,12 +183,20 @@ body:has(main.landing-only) .header-row {
   justify-content: flex-end;
 }
 
-/* Homepage keeps a short parameter bar; cutoffs / query pathways appear after build. */
+/* Homepage keeps cutoffs hidden until a network is built. */
 main.landing-only .results-only-field {
   display: none !important;
 }
 
-main.landing-only #seedsPanel {
+main.landing-only #seedsSummary {
+  display: none !important;
+}
+
+main.landing-only #panelExamples {
+  display: none !important;
+}
+
+main.landing-only .np-card-add {
   display: none !important;
 }
 
@@ -202,6 +210,10 @@ main.has-results .query-form-blurb {
 
 main.has-results .query-form-blurb-results {
   display: block;
+}
+
+main.has-results #landing {
+  display: none !important;
 }
 
 .explore-examples {
@@ -229,11 +241,11 @@ button.example-chip:hover {
 }
 
 #workspace {
-  order: 2;
+  order: 3;
 }
 
 #query-form {
-  order: 3;
+  order: 2;
 }
 
 main.has-results #query-form {
@@ -241,11 +253,7 @@ main.has-results #query-form {
 }
 
 main.landing-only #workspace {
-  border: 1px solid var(--hb-line);
-  border-radius: 12px;
-  padding: 16px;
-  background: var(--hb-card);
-  box-shadow: var(--shadow);
+  display: none;
 }
 
 .error-banner {
@@ -452,21 +460,7 @@ dialog {
   background: var(--hb-card);
 }
 
-.landing-pathway-picker .landing-pathway-menu {
-  position: relative;
-  display: block;
-  top: auto;
-  left: auto;
-  right: auto;
-  max-height: min(420px, 50vh);
-  margin-top: 8px;
-  overflow: auto;
-  box-shadow: none;
-  border: 1px solid var(--hb-line);
-  border-radius: 10px;
-  background: #fff;
-}
-
-.landing-pathway-picker .landing-pathway-menu[hidden] {
-  display: block !important;
+.np-landing-search .combobox-menu {
+  z-index: 8;
+  max-height: min(360px, 50vh);
 }

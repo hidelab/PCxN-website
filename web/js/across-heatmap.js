@@ -1,12 +1,6 @@
 "use strict";
 /* Across-tissue heatmap and per-tissue heatmap. (part of the PCxN Explore app; classic script, shares the global scope - see index.html for load order). */
 
-function clampAcrossK(value) {
-  const n = parseInt(value, 10);
-  if (!Number.isFinite(n)) return ACROSS_K_DEFAULT;
-  return Math.min(ACROSS_K_MAX, Math.max(ACROSS_K_MIN, n));
-}
-
 function normalizeAcrossRowMode(value) {
   return value === ACROSS_ROW_REPEAT ? ACROSS_ROW_REPEAT : ACROSS_ROW_UNIQUE;
 }
@@ -22,6 +16,48 @@ function setAcrossRowMode(mode) {
   syncAcrossRowToggleButtons();
   writeUrlState();
   if (isAcrossScope() && activeTab === "heatmap") renderAcrossHeatmap();
+}
+
+function normalizeAcrossHeatSignMode(value) {
+  return normalizeAcrossEdgeMode(value);
+}
+
+function syncAcrossHeatSignToggleButtons() {
+  document.querySelectorAll(".across-heat-sign-toggle").forEach((btn) => {
+    btn.setAttribute("aria-pressed", btn.dataset.acrossHeatSigns === acrossHeatSignMode ? "true" : "false");
+  });
+}
+
+function setAcrossHeatSignMode(mode) {
+  acrossHeatSignMode = normalizeAcrossHeatSignMode(mode);
+  syncAcrossHeatSignToggleButtons();
+  writeUrlState();
+  if (isAcrossScope() && activeTab === "heatmap") renderAcrossHeatmap();
+}
+
+function acrossRowSignFlip(cellRow) {
+  let hasPos = false;
+  let hasNeg = false;
+  for (const cell of cellRow || []) {
+    if (!cell || !cell.sig || typeof cell.r !== "number") continue;
+    if (cell.r > 0) hasPos = true;
+    if (cell.r < 0) hasNeg = true;
+  }
+  return hasPos && hasNeg;
+}
+
+function filterAcrossHeatSign(rows, cells) {
+  const keptRows = [];
+  const keptCells = [];
+  rows.forEach((row, i) => {
+    const signFlip = acrossRowSignFlip(cells[i]);
+    const marked = Object.assign({}, row, { signFlip });
+    if (acrossHeatSignMode === ACROSS_EDGE_FLIP && !signFlip) return;
+    if (acrossHeatSignMode === ACROSS_EDGE_SAME && signFlip) return;
+    keptRows.push(marked);
+    keptCells.push(cells[i]);
+  });
+  return { rows: keptRows, cells: keptCells };
 }
 
 function acrossViewAvailable() {
@@ -101,116 +137,147 @@ function acrossCorrFill(r, maxAbs) {
   return rgbCss(rgb);
 }
 
-function indexSeedNeighborScores(seedSlices, queryNames) {
-  const byNeighbor = new Map();
-  for (const edges of Object.values(seedSlices || {})) {
-    if (!Array.isArray(edges)) continue;
-    for (const e of edges) {
-      if (!e || queryNames.has(e.pathway_b)) continue;
-      const score = Math.abs(e.correlation);
-      const prev = byNeighbor.get(e.pathway_b);
-      if (prev === undefined || score > prev.score) {
-        byNeighbor.set(e.pathway_b, {
-          pathway_b: e.pathway_b,
-          correlation: e.correlation,
-          score,
-          [pColumn]: e[pColumn],
-          [fdrColumn]: e[fdrColumn],
-        });
-      }
-    }
+function pathwayGroupName(name) {
+  const groups = lastQuery && Array.isArray(lastQuery.groups) ? lastQuery.groups : [];
+  for (const g of groups) {
+    if ((g.pathways || []).includes(name)) return g.name || "Selected pathways";
   }
-  return byNeighbor;
+  return "";
 }
 
-function acrossCorrOk(abs, corrCutOff, tissueId) {
+function acrossPairLabel(pathwayA, pathwayB) {
+  return `${acrossRowDisplay(pathwayA)} — ${acrossRowDisplay(pathwayB)}`;
+}
+
+function acrossPairGroup(pathwayA, pathwayB) {
+  const queryNames = queryMemberNames();
+  const aQuery = queryNames.has(pathwayA);
+  const bQuery = queryNames.has(pathwayB);
+  if (aQuery && bQuery) {
+    const groupA = pathwayGroupName(pathwayA);
+    const groupB = pathwayGroupName(pathwayB);
+    if (groupA && groupA === groupB) return groupA;
+    if (groupA && groupB) return "Between groups";
+    return "Selected pairs";
+  }
+  if (aQuery || bQuery) return "Query and neighbours";
+  return "Neighbour pairs";
+}
+
+function pairRecordInTissue(tissueId, pathwayA, pathwayB) {
   const cache = tissueResults[tissueId];
-  const inclusive = Boolean(cache && cache.corrInclusive && !corrManuallyAdjusted);
-  return inclusive ? abs + 1e-12 >= corrCutOff : abs > corrCutOff;
+  if (!cache || cache.status !== "ok") return null;
+  const key = edgePairKey(pathwayA, pathwayB);
+  for (const edge of cache.edges || []) {
+    if (edge && edgePairKey(edge.pathway_a, edge.pathway_b) === key) return edge;
+  }
+  const slices = cache.seedSlices || {};
+  for (const seed of [pathwayA, pathwayB]) {
+    const edges = slices[seed];
+    if (!Array.isArray(edges)) continue;
+    const other = seed === pathwayA ? pathwayB : pathwayA;
+    for (const edge of edges) {
+      if (edge && edge.pathway_b === other) return edge;
+    }
+  }
+  return null;
+}
+
+function connectedAcrossPairs() {
+  const overlapCutOff = readGeneSetCutoff(overlapSlider || overlapCutoffInput, 0);
+  const jaccardCutOff = readGeneSetCutoff(jaccardSlider || jaccardCutoffInput, 0);
+  return buildAcrossOverlayEdges().filter((edge) => passesGeneSetCutoffs(edge, overlapCutOff, jaccardCutOff));
 }
 
 function buildAcrossTissueMatrix() {
-  const k = clampAcrossK(acrossK);
   const fdrCutOff = INTERNAL_FDR_CUTOFF;
-  const corrCutOff = parseFloat(corrSlider.value) || 0;
-  const queryNames = queryMemberNames();
   const columns = acrossColumnIds();
   const colMeta = columns.map((tissueId) => {
     const cache = tissueResults[tissueId];
-    if (!cache || cache.status !== "ok") {
-      return {
-        tissueId,
-        empty: true,
-        annotation: cache && cache.errorMessage ? "query failed" : "no significant edges",
-        index: new Map(),
-      };
-    }
-    const index = indexSeedNeighborScores(cache.seedSlices, queryNames);
-    let nSig = 0;
-    for (const rec of index.values()) {
-      if (passesFdrCutoff(rec, fdrCutOff)) nSig += 1;
-    }
+    const ok = Boolean(cache && cache.status === "ok");
     return {
       tissueId,
-      empty: nSig === 0,
-      annotation: nSig === 0 ? "no significant edges" : "",
-      index,
+      empty: !ok,
+      annotation: ok ? "" : (cache && cache.errorMessage ? "query failed" : "no result"),
     };
   });
 
-  const repeat = acrossRowMode === ACROSS_ROW_REPEAT;
-  const topInByName = new Map();
-  const seen = new Set();
-  const groups = [];
-  for (const col of colMeta) {
-    if (col.empty) continue;
-    const candidates = [];
-    for (const rec of col.index.values()) {
-      if (!passesFdrCutoff(rec, fdrCutOff)) continue;
-      if (!acrossCorrOk(rec.score, corrCutOff, col.tissueId)) continue;
-      candidates.push(rec);
+  const groupOrder = [];
+  const grouped = new Map();
+  for (const edge of connectedAcrossPairs()) {
+    const pathwayA = edge.pathway_a;
+    const pathwayB = edge.pathway_b;
+    const groupName = acrossPairGroup(pathwayA, pathwayB);
+    if (!grouped.has(groupName)) {
+      grouped.set(groupName, []);
+      groupOrder.push(groupName);
     }
-    candidates.sort((a, b) => b.score - a.score || String(a.pathway_b).localeCompare(String(b.pathway_b)));
-    candidates.slice(0, k).forEach((rec, i) => {
-      const name = rec.pathway_b;
-      if (!topInByName.has(name)) topInByName.set(name, []);
-      topInByName.get(name).push({ tissueId: col.tissueId, rank: i + 1 });
-    });
-    const names = [];
-    for (let i = 0; i < candidates.length; i += 1) {
-      if (names.length >= k) break;
-      const name = candidates[i].pathway_b;
-      if (!repeat && seen.has(name)) continue;
-      if (!repeat) seen.add(name);
-      names.push({ name, rank: i + 1 });
-    }
-    if (names.length) groups.push({ tissueId: col.tissueId, names });
+    grouped.get(groupName).push({ pathwayA, pathwayB });
+  }
+  const preferred = [];
+  const queryGroups = lastQuery && Array.isArray(lastQuery.groups) ? lastQuery.groups : [];
+  for (const g of queryGroups) {
+    if (g && g.name && grouped.has(g.name)) preferred.push(g.name);
+  }
+  for (const name of ["Between groups", "Selected pairs", "Query and neighbours", "Neighbour pairs"]) {
+    if (grouped.has(name) && !preferred.includes(name)) preferred.push(name);
+  }
+  for (const name of groupOrder) {
+    if (!preferred.includes(name)) preferred.push(name);
   }
 
   const rows = [];
-  for (const g of groups) {
-    for (const item of g.names) {
+  for (const groupName of preferred) {
+    const pairs = (grouped.get(groupName) || []).slice().sort((a, b) => {
+      const left = acrossPairLabel(a.pathwayA, a.pathwayB);
+      const right = acrossPairLabel(b.pathwayA, b.pathwayB);
+      return left.localeCompare(right);
+    });
+    pairs.forEach((pair, i) => {
       rows.push({
-        name: item.name,
-        groupTissue: g.tissueId,
-        rank: item.rank,
-        topIn: topInByName.get(item.name) || [],
+        name: acrossPairLabel(pair.pathwayA, pair.pathwayB),
+        pathway_a: pair.pathwayA,
+        pathway_b: pair.pathwayB,
+        groupTissue: groupName,
+        selectedGroup: true,
+        rank: i + 1,
+        topIn: [],
       });
-    }
+    });
   }
 
-  let maxAbs = 0;
   const cells = rows.map((row) =>
     colMeta.map((col) => {
-      const rec = col.index.get(row.name);
+      const rec = pairRecordInTissue(col.tissueId, row.pathway_a, row.pathway_b);
       if (!rec) return { r: null, sig: false };
       const sig = passesFdrCutoff(rec, fdrCutOff);
-      if (sig) maxAbs = Math.max(maxAbs, Math.abs(rec.correlation));
       return { r: rec.correlation, sig, rec };
     })
   );
+  const rowCountBeforeSign = rows.length;
+  const filtered = filterAcrossHeatSign(rows, cells);
+  let maxAbs = 0;
+  for (const cellRow of filtered.cells) {
+    for (const cell of cellRow) {
+      if (cell && cell.sig && typeof cell.r === "number") {
+        maxAbs = Math.max(maxAbs, Math.abs(cell.r));
+      }
+    }
+  }
 
-  return { columns, colMeta, groups, rows, cells, maxAbs, k, fdrCutOff, corrCutOff, rowMode: acrossRowMode };
+  return {
+    columns,
+    colMeta,
+    rows: filtered.rows,
+    cells: filtered.cells,
+    maxAbs,
+    fdrCutOff,
+    rowMode: acrossRowMode,
+    selectedMode: false,
+    pairMode: true,
+    signMode: acrossHeatSignMode,
+    rowCountBeforeSign,
+  };
 }
 
 function sizeAcrossCanvas(canvas, cssW, cssH) {
@@ -263,15 +330,11 @@ function bindAcrossHover() {
     const rText = hit.cell && hit.cell.sig && typeof hit.cell.r === "number"
       ? formatCorrelation(hit.cell.r)
       : "not significant";
-    const k = acrossMatrix && acrossMatrix.k ? acrossMatrix.k : acrossK;
     const listed = hit.row
-      ? `<br>Listed under ${escapeHtml(formatAcrossTissueLabel(hit.row.groupTissue))} (#${hit.row.rank})`
-      : "";
-    const topIn = hit.row && Array.isArray(hit.row.topIn) && hit.row.topIn.length
-      ? `<br>Top ${k} in: ${hit.row.topIn.map((h) => `${escapeHtml(formatAcrossTissueLabel(h.tissueId))} (#${h.rank})`).join(", ")}`
+      ? `<br>${escapeHtml(hit.row.groupTissue)}`
       : "";
     acrossTooltip.hidden = false;
-    acrossTooltip.innerHTML = `<strong>${escapeHtml(hit.rowName)}</strong><br>${escapeHtml(formatAcrossTissueLabel(hit.tissueId))}<br>r = ${escapeHtml(rText)}${fdrText ? `<br>FDR = ${escapeHtml(fdrText)}` : ""}${listed}${topIn}`;
+    acrossTooltip.innerHTML = `<strong>${escapeHtml(hit.rowName)}</strong><br>${escapeHtml(formatAcrossTissueLabel(hit.tissueId))}<br>r = ${escapeHtml(rText)}${fdrText ? `<br>FDR = ${escapeHtml(fdrText)}` : ""}${listed}`;
     const pad = 12;
     let left = evt.clientX + pad;
     let top = evt.clientY + pad;
@@ -304,7 +367,7 @@ function renderAcrossHeatmap() {
     ctx.fillRect(0, 0, 640, 160);
     ctx.fillStyle = "#555";
     ctx.font = "13px Arial, sans-serif";
-    ctx.fillText("Across tissues needs two or more tissues in the current result.", 16, 48);
+    ctx.fillText("Comparing needs two or more tissues in the current result.", 16, 48);
     acrossMatrix = null;
     return;
   }
@@ -313,25 +376,31 @@ function renderAcrossHeatmap() {
   acrossMatrix = matrix;
   const nRows = matrix.rows.length;
   const nCols = matrix.columns.length;
-  if (resultMeta && lastQuery) {
-    resultMeta.hidden = false;
-    copyLinkButton.hidden = false;
-    resultMeta.textContent = `${lastQuery.selectedCount} pathway(s) across ${lastQuery.groupCount} group(s) × ${lastQuery.tissueIds.length} tissues — ${nRows} across-tissue neighbour row(s)`;
-  }
   if (acrossStatus) {
     const emptyN = matrix.colMeta.filter((c) => c.empty).length;
-    const modeBit = matrix.rowMode === ACROSS_ROW_REPEAT
-      ? `top ${matrix.k} in each tissue; shared neighbours repeat`
-      : `union of top ${matrix.k} per tissue`;
-    acrossStatus.textContent = nRows
-      ? `${nRows} row${nRows === 1 ? "" : "s"} (${modeBit}). Scale ±${matrix.maxAbs.toFixed(2)}.${emptyN ? ` ${emptyN} column(s) have no significant edges.` : ""}`
-      : "No FDR-significant neighbours at the current cutoffs.";
+    const signBit = matrix.signMode === ACROSS_EDGE_FLIP
+      ? " Sign flips only."
+      : matrix.signMode === ACROSS_EDGE_SAME
+        ? " Same sign only."
+        : "";
+    const shownBit = matrix.signMode !== ACROSS_EDGE_ALL && matrix.rowCountBeforeSign !== nRows
+      ? ` Showing ${nRows} of ${matrix.rowCountBeforeSign}.`
+      : "";
+    if (nRows) {
+      acrossStatus.textContent = `${nRows} connected pair${nRows === 1 ? "" : "s"}. Scale ±${matrix.maxAbs.toFixed(2)}.${emptyN ? ` ${emptyN} column(s) have no result.` : ""}${signBit}${shownBit}`;
+    } else if (matrix.rowCountBeforeSign && matrix.signMode === ACROSS_EDGE_FLIP) {
+      acrossStatus.textContent = "No pathway pairs reverse sign across the selected tissues.";
+    } else if (matrix.rowCountBeforeSign && matrix.signMode === ACROSS_EDGE_SAME) {
+      acrossStatus.textContent = "No same-sign pathway pairs in the current result.";
+    } else {
+      acrossStatus.textContent = "No connected pathway pairs in the current result.";
+    }
   }
 
   const cellW = 78;
-  const cellH = 28;
+  const cellH = 34;
   const groupW = 22;
-  const labelW = fullNodeNames ? 360 : 220;
+  const labelW = fullNodeNames ? 460 : 280;
   const headerH = 78;
   const legendW = 70;
   const pad = 12;
@@ -400,7 +469,7 @@ function renderAcrossHeatmap() {
       ctx.fillStyle = "#444";
       ctx.textAlign = "center";
       ctx.font = "10px Arial, sans-serif";
-      const gLabel = formatAcrossTissueLabel(prevGroup);
+      const gLabel = prevGroup;
       const gLines = wrapAcrossLabel(ctx, gLabel, Math.max(40, endY - groupStartY - 4), 2);
       gLines.forEach((line, li) => ctx.fillText(line, 0, (li - (gLines.length - 1) / 2) * 11));
       ctx.restore();
@@ -502,12 +571,12 @@ function exportAcrossCsv() {
     showError("No across-tissue matrix to export.");
     return;
   }
-  const header = ["pathway", "listed_in", "rank", ...matrix.columns];
+  const header = ["pathway_a", "pathway_b", "group", ...matrix.columns];
   const lines = [header, ...matrix.rows.map((row, i) => {
     const vals = matrix.cells[i].map((cell) => (
       cell && cell.sig && typeof cell.r === "number" ? formatCorrelation(cell.r) : ""
     ));
-    return [row.name, row.groupTissue, String(row.rank || ""), ...vals];
+    return [row.pathway_a || row.name, row.pathway_b || "", row.groupTissue, ...vals];
   })];
   const csv = lines.map((row) => row.map(csvField).join(",")).join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });

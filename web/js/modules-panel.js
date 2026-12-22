@@ -175,6 +175,10 @@ function renderModulesPanel() {
   modulesPanelMeta.textContent = `(${data.modules.length})`;
   modulesPanel.querySelectorAll(".modules-tab").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.mtab === modulesPanelTab));
+    if (btn.dataset.mtab === "modules") {
+      btn.textContent = leiden ? "Modules" : "Clusters";
+      btn.title = leiden ? "One row per stable module" : "One row per hierarchical cluster";
+    }
   });
 
   const notes = [];
@@ -335,21 +339,26 @@ function applyModulePanelHighlight() {
 function selectModule(id) {
   selectedPanelGene = null;
   selectedModuleId = selectedModuleId === id ? null : id;
+  showPanelSelection();
+}
+
+// A cluster or a gene was picked: drop the pathway selection and redraw what is highlighted.
+function showPanelSelection() {
+  selectedGraphPathway = null;
+  markGraphTableSelection(null);
   if (isCyLive()) {
     cy.elements().unselect();
     cy.elements().removeClass("faded");
   }
   renderModulesPanel();
+  renderInterestResults();
+  renderNodeInfo();
 }
 
 function selectPanelGene(symbol) {
   selectedModuleId = null;
   selectedPanelGene = selectedPanelGene === symbol ? null : symbol;
-  if (isCyLive()) {
-    cy.elements().unselect();
-    cy.elements().removeClass("faded");
-  }
-  renderModulesPanel();
+  showPanelSelection();
 }
 
 // Called from clearNetworkNodeSelection (canvas background click) so the panel selection clears with it.
@@ -358,6 +367,7 @@ function clearModulePanelSelection() {
   selectedModuleId = null;
   selectedPanelGene = null;
   if (modulesPanelData) renderModulesPanel();
+  renderInterestResults();
 }
 
 // Right-hand side panel tabs: "Pathways in this graph" | "Clusters in this graph".
@@ -369,6 +379,7 @@ function setGraphSideTab(tab) {
   if (graphPathwaysPane) graphPathwaysPane.hidden = graphSideTab !== "pathways";
   if (modulesPanel) modulesPanel.hidden = graphSideTab !== "clusters";
   if (graphSideTab === "clusters") renderModulesPanel();
+  el("downloadSideTable").textContent = graphSideTab === "clusters" ? "Download clusters" : "Download pathways";
 }
 
 function syncClusterMethodButtons() {

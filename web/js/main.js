@@ -5,30 +5,30 @@
 collectionSelect.addEventListener("change", () => {
   closeAllGroupMenus();
   updateLandingCollectionHint();
+  if (typeof updateStaleResultsCue === "function") updateStaleResultsCue();
   if (bulkLookupDialog.open) renderBulkLookupResults();
   if (fromGenesDialog.open) {
     fromGenesPrefillKey = null;
     renderFromGenesResults();
   }
-  if (startMode === "pathways") openLandingPathwayMenu();
-  if (startMode === "genes" && landingGenesList && landingGenesList.value.trim()) renderLandingGenes();
-  if (startMode === "scores" && landingScoresList && landingScoresList.value.trim()) renderLandingScores();
+  if (landingPathwayInput && document.activeElement === landingPathwayInput) openLandingPathwayMenu();
 });
 function addComparisonGroup() {
+  if (queryBusy) return;
   addGroupRow(makeGroup());
   openSeedsPanel();
 }
 addGroupButton.addEventListener("click", addComparisonGroup);
-if (compareGroupButton) {
-  compareGroupButton.addEventListener("click", (evt) => {
-    evt.preventDefault();
-    addComparisonGroup();
-  });
-}
 if (seedsSummary) {
   seedsSummary.addEventListener("click", (evt) => {
     evt.preventDefault();
     toggleSeedsPanel();
+  });
+}
+if (npCollapseToggle) {
+  npCollapseToggle.addEventListener("click", (evt) => {
+    evt.preventDefault();
+    toggleNetworkParams();
   });
 }
 topNInput.addEventListener("input", updateFetchCounter);
@@ -38,20 +38,14 @@ queryForm.addEventListener("submit", (e) => {
 });
 resetButton.addEventListener("click", onReset);
 saveNetworkPngButton.addEventListener("click", saveNetworkPng);
-if (saveNetworkCsvButton) saveNetworkCsvButton.addEventListener("click", exportCsv);
 saveHeatmapPngButton.addEventListener("click", saveHeatmapPng);
 if (saveAcrossPngButton) saveAcrossPngButton.addEventListener("click", saveAcrossPng);
 if (exportAcrossCsvButton) exportAcrossCsvButton.addEventListener("click", exportAcrossCsv);
-if (acrossKInput) {
-  acrossKInput.addEventListener("change", () => {
-    acrossK = clampAcrossK(acrossKInput.value);
-    acrossKInput.value = String(acrossK);
-    writeUrlState();
-    if (isAcrossScope() && activeTab === "heatmap") renderAcrossHeatmap();
-  });
-}
 document.querySelectorAll(".across-row-toggle").forEach((btn) => {
   btn.addEventListener("click", () => setAcrossRowMode(btn.dataset.acrossRows));
+});
+document.querySelectorAll(".across-heat-sign-toggle").forEach((btn) => {
+  btn.addEventListener("click", () => setAcrossHeatSignMode(btn.dataset.acrossHeatSigns));
 });
 document.querySelectorAll(".across-edge-toggle").forEach((btn) => {
   btn.addEventListener("click", () => setAcrossEdgeMode(btn.dataset.acrossEdges));
@@ -95,6 +89,10 @@ copyLinkButton.addEventListener("click", copyShareLink);
 corrSlider.addEventListener("input", onSliderChange);
 if (overlapSlider) overlapSlider.addEventListener("input", onSliderChange);
 if (jaccardSlider) jaccardSlider.addEventListener("input", onSliderChange);
+if (corrCutoffInput) {
+  corrCutoffInput.addEventListener("change", onCorrCutoffInputChange);
+  corrCutoffInput.addEventListener("input", onCorrCutoffInputChange);
+}
 if (overlapCutoffInput) {
   overlapCutoffInput.addEventListener("change", onGeneSetCutoffInputChange);
   overlapCutoffInput.addEventListener("input", onGeneSetCutoffInputChange);
@@ -142,6 +140,7 @@ document.querySelectorAll(".font-toggle").forEach((btn) => {
 });
 function setInterestPanelOpen(open) {
   if (!interestGenesPanel) return;
+  if (open) setGraphicOptionsOpen(false);
   interestGenesPanel.hidden = !open;
   if (interestSearchButton) {
     interestSearchButton.setAttribute("aria-expanded", open ? "true" : "false");
@@ -158,7 +157,6 @@ if (interestSearchButton && interestGenesPanel) {
 if (interestGenesClose) {
   interestGenesClose.addEventListener("click", () => setInterestPanelOpen(false));
 }
-fitButton.addEventListener("click", fitNetwork);
 const graphSortEdgesBtn = el("graphSortEdgesBtn");
 if (graphSortEdgesBtn) graphSortEdgesBtn.addEventListener("click", toggleGraphEdgesSort);
 
@@ -279,20 +277,6 @@ document.addEventListener("click", (evt) => {
   if (el("graphAddInput") && !el("graphAddInput").closest(".graph-add").contains(evt.target)) {
     closeGraphAddMenu();
   }
-  if (seedsPanel && !seedsPanel.hidden && !document.querySelector("dialog[open]")) {
-    const path = typeof evt.composedPath === "function" ? evt.composedPath() : [];
-    const fromDialog = Boolean(evt.target.closest && evt.target.closest("dialog")) || path.some((n) => n && n.tagName === "DIALOG");
-    if (fromDialog) return;
-    const inPanel = seedsPanel.contains(evt.target) || path.includes(seedsPanel);
-    const inSummary = seedsSummary && (seedsSummary.contains(evt.target) || path.includes(seedsSummary));
-    const inCompare = compareGroupButton && (compareGroupButton.contains(evt.target) || path.includes(compareGroupButton));
-    if (!inPanel && !inSummary && !inCompare) closeSeedsPanel();
-  }
-});
-document.addEventListener("keydown", (evt) => {
-  if (evt.key !== "Escape") return;
-  if (document.querySelector("dialog[open]")) return;
-  closeSeedsPanel();
 });
 
 tissueSummary.addEventListener("click", (evt) => {
@@ -348,6 +332,7 @@ function splitExamplePathways(value) {
 }
 
 function applyExampleChip(btn) {
+  if (queryBusy) return;
   const groups = [];
   const first = btn.dataset.pathways
     ? splitExamplePathways(btn.dataset.pathways)
@@ -368,18 +353,28 @@ function applyExampleChip(btn) {
   loadExample({ groups, collection: btn.dataset.collection, topN, corr });
 }
 
-if (landing) {
-  landing.addEventListener("click", (evt) => {
-    const tab = evt.target.closest(".landing-tab");
-    if (tab && landing.contains(tab)) {
-      setStartMode(tab.dataset.start, true);
-    }
-  });
+if (landingBulkKeywords) {
+  landingBulkKeywords.addEventListener("click", () => openBulkLookup(landingTargetGroup()));
+}
+if (landingBulkGenes) {
+  landingBulkGenes.addEventListener("click", () => openFromGenes(landingTargetGroup()));
 }
 if (exploreIntro) {
   exploreIntro.addEventListener("click", (evt) => {
     const btn = evt.target.closest(".example-chip[data-pathway], .example-chip[data-pathways]");
     if (btn && exploreIntro.contains(btn)) applyExampleChip(btn);
+  });
+}
+// The same example networks, in the parameters panel; clicking one builds it straight away.
+if (panelExamples && exploreIntro) {
+  for (const chip of exploreIntro.querySelectorAll(".example-chip[data-pathway], .example-chip[data-pathways]")) {
+    const btn = chip.cloneNode(true);
+    btn.className = "np-link np-example";
+    panelExamples.appendChild(btn);
+  }
+  panelExamples.addEventListener("click", (evt) => {
+    const btn = evt.target.closest(".np-example");
+    if (btn && panelExamples.contains(btn)) applyExampleChip(btn);
   });
 }
 if (landingKeywordSelectAll) landingKeywordSelectAll.addEventListener("click", () => setVisibleLandingKeywordSelection(true));
@@ -433,6 +428,8 @@ document.querySelectorAll(".landing-gene-example").forEach((btn) => {
 
 attachLandingPathwayEvents();
 attachModulesPanelEvents();
+attachResultsLayoutEvents();
 setHomeLink();
 resetGroups();
+updateLandingState();
 init();
