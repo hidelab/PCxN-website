@@ -253,6 +253,8 @@ async function onReset() {
   nodeInfo.textContent = "";
   if (landingPathwayInput) landingPathwayInput.value = "";
   if (landingKeywordTerms) landingKeywordTerms.value = "";
+  const landingOrRadio = document.querySelector('input[name="landingKeywordMode"][value="or"]');
+  if (landingOrRadio) landingOrRadio.checked = true;
   if (landingGenesList) landingGenesList.value = "";
   if (landingGenesQCutoff) landingGenesQCutoff.value = "0.05";
   if (landingGenesStatus) landingGenesStatus.textContent = "";

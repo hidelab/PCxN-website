@@ -140,8 +140,13 @@
       <div class="landing-body">
       <div id="landingPanelPathways" class="landing-panel" role="tabpanel" aria-labelledby="start-pathways">
         <div id="landingPathwayCombobox" class="combobox landing-combobox landing-pathway-picker">
-          <label class="field-label" for="landingPathwayInput">Filter by keyword</label>
-          <input id="landingPathwayInput" class="group-pathway-input" type="search" placeholder="Type to filter the list…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="landingPathwayMenu" aria-expanded="true">
+          <label class="field-label" for="landingPathwayInput">Keywords or pathway names</label>
+          <textarea id="landingPathwayInput" class="group-pathway-input" rows="3" placeholder="One keyword or pathway name per line, or comma-separated (e.g. p53, apoptosis, KEGG_WNT_SIGNALING_PATHWAY)" autocomplete="off" spellcheck="false" aria-controls="landingPathwayMenu"></textarea>
+          <fieldset class="landing-bulk-mode">
+            <legend>Match</legend>
+            <label><input type="radio" name="landingKeywordMode" value="or" checked> OR: name contains any term</label>
+            <label><input type="radio" name="landingKeywordMode" value="and"> AND: name contains every term</label>
+          </fieldset>
           <p id="landingCollectionHint" class="hint">Check one or more pathways to add them. The list stays open for multi-select.</p>
           <div class="bulk-lookup-toolbar">
             <span id="landingKeywordCount"></span>
@@ -409,7 +414,7 @@ MDM2	-1.1"></textarea>
                   <button type="button" id="graphShowAll" hidden>Show all</button>
                 </div>
               </div>
-              <p class="graph-node-note">Click a pathway name to select it on the network. Uncheck a row to take that node out of the graph. Linked Pathways opens the partners it connects to in this view. Overlap vs r plots gene overlap against co-activity.</p>
+              <p class="graph-node-note">Click a pathway name to select it on the network.</p>
               <div class="graph-add combobox">
                 <label class="field-label" for="graphAddInput">Add a pathway to the graph</label>
                 <div class="graph-add-row">
@@ -702,12 +707,12 @@ MDM2	-1.1"></textarea>
 <script src="js/thresholds.js?v=106"></script>
 <script src="js/url-state.js?v=106"></script>
 <script src="js/bootstrap.js?v=106"></script>
-<script src="js/pathway-menus.js?v=106"></script>
+<script src="js/pathway-menus.js?v=107"></script>
 <script src="js/gene-scoring.js?v=106"></script>
 <script src="js/genes-of-interest.js?v=106"></script>
 <script src="js/from-genes.js?v=106"></script>
 <script src="js/query.js?v=106"></script>
-<script src="js/handlers.js?v=106"></script>
+<script src="js/handlers.js?v=107"></script>
 <script src="js/filters.js?v=106"></script>
 <script src="js/overlap-scatter.js?v=106"></script>
 <script src="js/results.js?v=106"></script>

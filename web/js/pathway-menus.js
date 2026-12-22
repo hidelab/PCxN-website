@@ -8,7 +8,13 @@ function openPathwayMenu(cb, group, options = {}) {
   const limit = persist ? 400 : 80;
   const excluded = namesInOtherGroups(group);
   const selected = new Set(group.pathways.map((p) => p.pathway_name));
-  const matches = filteredPathways(cb.inputEl.value, excluded);
+  // The landing box takes several keywords / pathway names (OR / AND), like the
+  // "By Pathway Keywords" dialog; group comboboxes keep the single-substring filter.
+  const terms = persist ? parseBulkTerms(cb.inputEl.value) : null;
+  const matches =
+    persist && terms.length > 0
+      ? bulkFilteredPathways(terms, landingKeywordMode(), excluded)
+      : filteredPathways(persist ? "" : cb.inputEl.value, excluded);
   const shown = matches.slice(0, limit);
   cb.menuEl.innerHTML = "";
   cb.items = [];
@@ -19,7 +25,7 @@ function openPathwayMenu(cb, group, options = {}) {
         ? "No matching pathways"
         : matches.length === 1
           ? "1 matching pathway"
-          : `${matches.length} matching pathway${matches.length > limit ? ` (showing ${limit})` : "s"}`;
+          : `${matches.length} matching pathways${matches.length > limit ? ` (showing ${limit})` : ""}`;
   }
   if (matches.length === 0) {
     const empty = document.createElement("li");
@@ -116,7 +122,6 @@ function attachLandingPathwayEvents() {
   inputEl.addEventListener("click", openLandingPathwayMenu);
   inputEl.addEventListener("input", openLandingPathwayMenu);
   inputEl.addEventListener("keydown", (evt) => {
-    const cb = landingPathwayCb;
     const group = primaryGroup();
     if (evt.key === "Backspace" && inputEl.value === "" && group.pathways.length > 0) {
       evt.preventDefault();
@@ -129,25 +134,10 @@ function attachLandingPathwayEvents() {
       }
       return;
     }
-    if (cb.menuEl.hidden && (evt.key === "ArrowDown" || evt.key === "ArrowUp")) {
-      openLandingPathwayMenu();
-    }
-    if (cb.menuEl.hidden) return;
-    if (evt.key === "ArrowDown") {
-      evt.preventDefault();
-      cb.index = Math.min(cb.items.length - 1, cb.index + 1);
-      highlightComboboxItem(cb);
-    } else if (evt.key === "ArrowUp") {
-      evt.preventDefault();
-      cb.index = Math.max(0, cb.index - 1);
-      highlightComboboxItem(cb);
-    } else if (evt.key === "Enter" && cb.index >= 0) {
-      evt.preventDefault();
-      togglePathwayInGroup(group, cb.items[cb.index].dataset.name);
-    } else if (evt.key === "Escape") {
-      evt.preventDefault();
-      closeLandingPathwayMenu();
-    }
+    // Multi-line box: arrows and Enter edit the text, so no list keyboard navigation here.
+  });
+  document.querySelectorAll('input[name="landingKeywordMode"]').forEach((radio) => {
+    radio.addEventListener("change", openLandingPathwayMenu);
   });
 }
 
