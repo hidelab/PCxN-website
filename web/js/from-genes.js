@@ -320,7 +320,7 @@ function renderLandingGeneRows(hits, fallbackNote) {
   for (const hit of ordered) {
     const tr = document.createElement("tr");
     tr.dataset.name = hit.name;
-    const checked = groupHasPathway(primaryGroup(), hit.name);
+    const checked = groupHasPathway(landingTargetGroup(), hit.name);
     tr.innerHTML = `<td><input type="checkbox" tabindex="-1"${checked ? " checked" : ""}></td>
       <td title="${escapeHtml(hit.name)}">${escapeHtml(pathwayLabel(hit.name))}</td>
       <td>${hit.size}</td>
@@ -329,8 +329,8 @@ function renderLandingGeneRows(hits, fallbackNote) {
       <td>${formatQValue(hit.q)}</td>`;
     tr.addEventListener("mousedown", (evt) => {
       evt.preventDefault();
-      togglePathwayInGroup(primaryGroup(), hit.name);
-      const on = groupHasPathway(primaryGroup(), hit.name);
+      togglePathwayInGroup(landingTargetGroup(), hit.name);
+      const on = groupHasPathway(landingTargetGroup(), hit.name);
       if (on) landingGeneChecked.add(hit.name);
       else landingGeneChecked.delete(hit.name);
       const box = tr.querySelector("input[type=checkbox]");
@@ -343,7 +343,7 @@ function renderLandingGeneRows(hits, fallbackNote) {
 }
 
 function syncLandingGeneCheckboxes() {
-  const group = primaryGroup();
+  const group = landingTargetGroup();
   for (const row of landingGeneItems) {
     const box = row.querySelector("input[type=checkbox]");
     const on = groupHasPathway(group, row.dataset.name);
@@ -395,7 +395,7 @@ async function renderLandingGenes() {
     landingGeneEmptyRow("None of those genes are in the current collection universe.");
     return;
   }
-  const group = primaryGroup();
+  const group = landingTargetGroup();
   const other = namesInOtherGroups(group);
   const ranked = result.rows.filter((r) => !other.has(r.name));
   const significant = ranked.filter((r) => r.q < cutoff);
@@ -418,7 +418,7 @@ async function renderLandingGenes() {
 }
 
 function setVisibleLandingGeneSelection(checked) {
-  const group = primaryGroup();
+  const group = landingTargetGroup();
   const other = namesInOtherGroups(group);
   for (const row of landingGeneItems) {
     const name = row.dataset.name;

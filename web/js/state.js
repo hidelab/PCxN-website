@@ -66,13 +66,13 @@ const MODULE_MIN_SIZE = 2;
 const moduleClusteringCache = new Map(); // edge-set key -> consensusModules() result (small LRU)
 let deferModuleClustering = false; // true while a slider/cutoff drag is being handled
 let moduleReclusterTimer = null;
-let fullNodeNames = false;
+let fullNodeNames = true;
 let nodeLabelSize = "medium";
 let nodeLabelFont = "sans";
 let dataTable = null;
 let cxChart = null;
 let hiddenGraphNames = new Set();
-let graphNodeEdgesSort = null; // null | "desc" | "asc"
+let graphNodeEdgesSort = "desc"; // "desc" | "asc"
 let graphAddItems = [];
 let graphAddIndex = -1;
 
@@ -88,9 +88,6 @@ let labelsData = null; // { backgrounds: {}, tissues: {} }
 let activeBackgroundId = "";
 let legacyFlatLayout = false;
 const CHIP_PREVIEW = 8;
-const ACROSS_K_DEFAULT = 5;
-const ACROSS_K_MIN = 1;
-const ACROSS_K_MAX = 15;
 const ACROSS_ROW_UNIQUE = "unique";
 const ACROSS_ROW_REPEAT = "repeat";
 const ACROSS_EDGE_ALL = "all";
@@ -105,20 +102,18 @@ const SIGN_FLIP_COLOR = "#7c3aed";
 let activeTab = "network";
 let pendingUrlTab = null;
 let pendingAcrossScope = false;
-let acrossK = ACROSS_K_DEFAULT;
 let acrossRowMode = ACROSS_ROW_UNIQUE;
 let acrossEdgeMode = ACROSS_EDGE_ALL;
+let acrossHeatSignMode = ACROSS_EDGE_ALL;
 let acrossMatrix = null;
 let acrossHitCells = [];
 let acrossHoverBound = false;
 
-// Node colors for group 1, 2, 3, ... (cycles if you add more groups than
-// this has entries). Deliberately avoids the neighbor blue (#2563eb, see
-// nodeColor()) so seeds and neighbors never look like the same category.
-// Group 1 defaults to the same near-black the app previously used
-// unconditionally for "the query pathway", so the common single-group case
-// looks exactly as it did before groups existed.
-const GROUP_COLORS = ["#111827", "#dc2626", "#059669", "#7c3aed", "#d97706", "#0e7490", "#db2777", "#65a30d"];
+// Node colors for groups A, B, C, ... (cycles past eight). Group A keeps the
+// near-black the app always used for "the query pathway". Red and purple are
+// left out (red = positive-correlation edges, purple = sign flips), and so is
+// the neighbor blue (#2563eb, see nodeColor()).
+const GROUP_COLORS = ["#111827", "#e08a00", "#059669", "#f3a6c8", "#a3e635", "#0e7490", "#facc15", "#9ca3af"];
 const NEIGHBOR_COLOR = "#2563eb";
 const ADDED_COLOR = "#5b4a3a";
 const SAFE_CSS_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -187,12 +182,47 @@ const SCORE_DOWN_COLOR = "#2166ac";
 const SCORE_MID_COLOR = "#f7f7f7";
 const SCORE_UP_COLOR = "#b2182b";
 
+// Each group takes the first free slot: slot 0 = A, 1 = B, ... and its color
+// goes with the slot, so removing and re-adding a group gives back the same
+// letter and color instead of moving on to the next one.
+function groupLetterForSlot(slot) {
+  return slot < 26 ? String.fromCharCode(65 + slot) : String(slot + 1);
+}
+
 function makeGroup() {
   groupIdCounter += 1;
-  const color = GROUP_COLORS[(groupIdCounter - 1) % GROUP_COLORS.length];
-  const group = { id: `g${groupIdCounter}`, name: `Group ${groupIdCounter}`, color, pathways: [], rowEl: null, combobox: null, chipsExpanded: false };
+  const used = new Set(groups.map((g) => g.slot));
+  let slot = 0;
+  while (used.has(slot)) slot += 1;
+  const letter = groupLetterForSlot(slot);
+  const color = GROUP_COLORS[slot % GROUP_COLORS.length];
+  const group = { id: `g${groupIdCounter}`, slot, letter, name: `Group ${letter}`, color, pathways: [], rowEl: null, combobox: null, chipsExpanded: false };
   groups.push(group);
   return group;
+}
+
+// Letter color on a group badge: white on dark fills, near-black on light ones.
+function groupInkColor(color) {
+  const hex = cssColor(color).slice(1);
+  const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return lum > 0.18 ? "#111827" : "#ffffff";
+}
+
+function groupBadge(group) {
+  const badge = document.createElement("span");
+  badge.className = "np-badge";
+  badge.setAttribute("aria-hidden", "true");
+  badge.style.background = cssColor(group.color);
+  badge.style.color = groupInkColor(group.color);
+  badge.textContent = group.letter;
+  return badge;
+}
+
+function countLabel(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 function clearAllGroupRows() {
@@ -374,38 +404,38 @@ function fetchWouldExceedCap() {
   return plan.seedCount > 0 && plan.total > MAX_TOTAL_FETCHES;
 }
 
+// Plain-language summary beside Build network (#querySummary), the query
+// size / limit line under it (#fetchCounter) and the Top N hint.
 function updateFetchCounter() {
   const plan = plannedFetchCount();
   const over = fetchWouldExceedCap();
-  const maxTissuesOneSeed = Math.max(1, Math.floor(MAX_TOTAL_FETCHES / Math.max(1, 1 + plan.topN)));
-  if (usesParquetApi()) {
-    if (plan.seedCount === 0) {
-      fetchCounterEl.textContent = `Backend parquet-api · ${plan.tissueCount} tissue(s). Add pathways to estimate API calls.`;
-      fetchCounterEl.classList.remove("warn");
-    } else {
-      const apiCalls = plan.tissueCount * (plan.topN > 0 ? 2 : 1);
-      const modeNote = plan.topN > 0 ? "neighbors + induced" : "induced (Top N = 0)";
-      fetchCounterEl.textContent = `Backend parquet-api · ~${apiCalls} batch call(s), ${modeNote} · ${plan.seedCount} seed(s), ${plan.tissueCount} tissue(s). Switch with ?backend=json.`;
-      fetchCounterEl.classList.remove("warn");
-    }
-  } else if (plan.seedCount === 0) {
-    if (plan.tissueCount > maxTissuesOneSeed) {
-      fetchCounterEl.textContent = `At Top N ${plan.topN}, at most ${maxTissuesOneSeed} tissue(s) fit the ${MAX_TOTAL_FETCHES}-file limit with one pathway. ${plan.tissueCount} selected.`;
-      fetchCounterEl.classList.add("warn");
-    } else {
-      fetchCounterEl.textContent = "";
-      fetchCounterEl.classList.remove("warn");
-    }
+  const tissueCount = selectedTissueIds().length;
+  let summary;
+  let detail = "";
+  if (plan.seedCount === 0) {
+    summary = "Add at least one pathway to build a network";
+  } else if (tissueCount === 0) {
+    summary = "Select at least one tissue";
   } else if (over) {
-    fetchCounterEl.textContent = `${plan.seedCount} pathway(s) × ${plan.tissueCount} tissue(s) would fetch ${plan.total} files, above the ${MAX_TOTAL_FETCHES}-file limit. Reduce tissues, pathways, or Top N.`;
-    fetchCounterEl.classList.add("warn");
+    summary = "This query is too large to build";
+    detail = `It needs ${plan.total} data files and the limit is ${MAX_TOTAL_FETCHES}. Use fewer tissues, fewer pathways or a lower Top N.`;
   } else {
-    fetchCounterEl.textContent = `Backend json · ${plan.seedCount} pathway(s) across ${groups.length} group(s) → ${plan.perTissue} file(s) × ${plan.tissueCount} tissue(s) = ${plan.total} (limit ${MAX_TOTAL_FETCHES}). ?backend=parquet-api to compare.`;
-    fetchCounterEl.classList.remove("warn");
+    summary = `${countLabel(plan.seedCount, "pathway")} in ${countLabel(groups.length, "group")}, ${countLabel(tissueCount, "tissue")}`;
+    if (!usesParquetApi()) detail = `Query size: ${plan.total} of ${MAX_TOTAL_FETCHES} data files.`;
+  }
+  if (querySummary) {
+    querySummary.textContent = summary;
+    querySummary.classList.toggle("warn", over);
+  }
+  fetchCounterEl.textContent = detail;
+  fetchCounterEl.classList.toggle("warn", over);
+  if (topNHint) {
+    topNHint.textContent = plan.topN === 0 ? "0 shows only your pathways" : `Adds ${countLabel(plan.topN, "neighbor")}`;
   }
   if (!queryBusy) goButton.disabled = over;
   updateSeedsSummary();
   renderGroupTabs();
+  if (typeof updateStaleResultsCue === "function") updateStaleResultsCue();
 }
 
 function closeSeedsPanel() {
@@ -429,15 +459,30 @@ function toggleSeedsPanel() {
   else closeSeedsPanel();
 }
 
+// "Hide pathways" / "Edit pathways" link, plus the folded one-line view
+// (#groupSummary) that shows while the group cards are hidden.
 function updateSeedsSummary() {
   if (!seedsSummary) return;
-  const n = flattenQuerySet().length;
-  const g = groups.length;
   const open = seedsPanel && !seedsPanel.hidden;
-  const action = open ? "Hide list" : "Click to view";
-  if (n === 0) seedsSummary.textContent = action;
-  else if (g <= 1) seedsSummary.textContent = `${action} · ${n}`;
-  else seedsSummary.textContent = `${action} · ${g} groups (${n})`;
+  seedsSummary.textContent = open ? "Hide pathways" : "Edit pathways";
+  if (!groupSummary) return;
+  groupSummary.hidden = open;
+  groupSummary.innerHTML = "";
+  if (open) return;
+  for (const g of groups) {
+    const item = document.createElement("span");
+    item.className = "np-group-summary-item";
+    item.appendChild(groupBadge(g));
+    const text = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = g.name;
+    const count = document.createElement("span");
+    count.className = "np-count";
+    count.textContent = countLabel(g.pathways.length, "pathway");
+    text.append(name, " ", count);
+    item.appendChild(text);
+    groupSummary.appendChild(item);
+  }
 }
 
 function setActiveGroup(id) {
@@ -445,57 +490,60 @@ function setActiveGroup(id) {
   const group = groups.find((g) => g.id === id) || groups[0] || null;
   activeGroupId = group ? group.id : null;
   renderGroupTabs();
+  updateLandingTargetHint();
+  if (landing && !landing.hidden && landingPathwayCb && !landingPathwayCb.menuEl.hidden) {
+    openLandingPathwayMenu();
+  }
 }
 
+// One or two groups: every card shows. Three or more: #groupTabList lists the
+// groups and only the active card stays visible.
 function renderGroupTabs() {
   if (!groupTabList) return;
+  const focusedId =
+    document.activeElement && groupTabList.contains(document.activeElement)
+      ? document.activeElement.dataset.groupId
+      : null;
   groupTabList.innerHTML = "";
-  const multi = groups.length > 1;
-  groupTabList.hidden = !multi;
+  const many = groups.length > 2;
+  groupTabList.hidden = !many;
   if (!groups.some((g) => g.id === activeGroupId)) {
     activeGroupId = groups[0] ? groups[0].id : null;
   }
-  if (multi) {
+  if (many) {
     for (const g of groups) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "tab group-tab";
-      btn.setAttribute("role", "tab");
-      btn.setAttribute("aria-selected", g.id === activeGroupId ? "true" : "false");
-      const swatch = document.createElement("span");
-      swatch.className = "group-swatch";
-      swatch.style.background = cssColor(g.color);
-      btn.appendChild(swatch);
+      btn.className = "np-group-pick";
+      btn.dataset.groupId = g.id;
+      btn.setAttribute("aria-pressed", g.id === activeGroupId ? "true" : "false");
+      btn.appendChild(groupBadge(g));
       const label = document.createElement("span");
-      label.className = "group-tab-label";
-      label.textContent = `${g.name} (${g.pathways.length})`;
+      label.className = "np-group-pick-name";
+      label.textContent = g.name;
       btn.appendChild(label);
-      const remove = document.createElement("span");
-      remove.className = "group-tab-remove";
-      remove.setAttribute("role", "button");
-      remove.setAttribute("aria-label", `Remove group ${g.name}`);
-      remove.tabIndex = 0;
-      remove.title = `Remove ${g.name}`;
-      remove.textContent = "×";
-      const onRemove = (evt) => {
-        evt.preventDefault();
-        evt.stopPropagation();
-        removeGroup(g.id);
-      };
-      remove.addEventListener("click", onRemove);
-      remove.addEventListener("keydown", (evt) => {
-        if (evt.key === "Enter" || evt.key === " ") onRemove(evt);
-      });
-      btn.appendChild(remove);
-      btn.addEventListener("click", (evt) => {
-        if (evt.target.closest(".group-tab-remove")) return;
-        setActiveGroup(g.id);
-      });
+      const count = document.createElement("span");
+      count.className = "np-count";
+      count.textContent = countLabel(g.pathways.length, "pathway");
+      btn.appendChild(count);
+      btn.addEventListener("click", () => setActiveGroup(g.id));
       groupTabList.appendChild(btn);
+    }
+    if (focusedId) {
+      const again = groupTabList.querySelector(`[data-group-id="${CSS.escape(focusedId)}"]`);
+      if (again) again.focus();
     }
   }
   for (const g of groups) {
-    if (g.rowEl) g.rowEl.hidden = multi && g.id !== activeGroupId;
+    if (!g.rowEl) continue;
+    g.rowEl.hidden = many && g.id !== activeGroupId;
+    const count = g.rowEl.querySelector(".np-card-count");
+    if (count) count.textContent = countLabel(g.pathways.length, "pathway");
+    const remove = g.rowEl.querySelector(".group-remove-btn");
+    if (remove) {
+      remove.hidden = groups.length <= 1;
+      remove.setAttribute("aria-label", `Remove group ${g.name}`);
+    }
   }
 }
 
@@ -504,6 +552,7 @@ function removeGroup(id) {
   const idx = groups.findIndex((g) => g.id === id);
   if (idx === -1) return;
   const [group] = groups.splice(idx, 1);
+  const hadFocus = group.rowEl.contains(document.activeElement);
   group.rowEl.remove();
   if (activeGroupId === id) activeGroupId = groups[0] ? groups[0].id : null;
   updateRemoveButtonsVisibility();
@@ -511,6 +560,11 @@ function removeGroup(id) {
   updateSeedsSummary();
   updateFetchCounter();
   writeUrlState();
+  if (hadFocus) {
+    const next = groups.find((g) => g.id === activeGroupId);
+    const input = next && next.rowEl ? next.rowEl.querySelector(".group-name-input") : null;
+    if (input) input.focus();
+  }
 }
 
 function renderChips(group) {
@@ -538,6 +592,7 @@ function renderChips(group) {
       syncMenuCheckbox(group, p.pathway_name, false);
       syncBulkCheckbox(p.pathway_name, false);
       syncFromGenesCheckbox(p.pathway_name, false);
+      syncLandingPathwayCheckbox(p.pathway_name, false);
       updateFetchCounter();
     });
     chip.appendChild(removeBtn);
@@ -560,26 +615,34 @@ function renderChips(group) {
 
 function addGroupRow(group) {
   const row = document.createElement("div");
-  row.className = "group-row";
+  row.className = "group-row np-card";
   row.dataset.groupId = group.id;
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", `Group ${group.letter}`);
   row.innerHTML = `
-    <div class="group-row-header">
-      <span class="group-swatch" style="background:${cssColor(group.color)}"></span>
-      <input type="text" class="group-name-input" value="${escapeHtml(group.name)}" aria-label="Group name">
+    <div class="group-row-header np-card-head">
+      <input type="text" class="group-name-input" value="${escapeHtml(group.name)}" aria-label="Name of group ${escapeHtml(group.letter)}">
+      <span class="np-count np-card-count"></span>
+      <button type="button" class="np-link group-remove-btn">Remove</button>
     </div>
     <div class="chip-list"></div>
-    <div class="combobox">
-      <input type="text" class="group-pathway-input" placeholder="Add a pathway…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="menu-${group.id}" aria-expanded="false">
-      <ul id="menu-${group.id}" class="combobox-menu" role="listbox" hidden></ul>
-    </div>
-    <div class="group-lookup">
+    <div class="np-card-add">
+      <div class="combobox">
+        <input type="text" class="group-pathway-input" placeholder="Add a pathway by name" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="menu-${group.id}" aria-expanded="false" aria-label="Add a pathway to group ${escapeHtml(group.letter)}">
+        <ul id="menu-${group.id}" class="combobox-menu" role="listbox" hidden></ul>
+      </div>
       <p class="group-lookup-line">
-        Bulk lookup:
-        <button type="button" class="bulk-lookup-btn text-btn">By Pathway Keywords</button>.
-        <button type="button" class="from-genes-btn text-btn">By Genes</button>
+        <span class="np-muted">Bulk lookup:</span>
+        <button type="button" class="bulk-lookup-btn np-link">By pathway keywords</button>
+        <button type="button" class="from-genes-btn np-link">By genes</button>
       </p>
     </div>
   `;
+  row.querySelector(".np-card-head").prepend(groupBadge(group));
+  row.querySelector(".group-remove-btn").addEventListener("click", () => removeGroup(group.id));
+  row.addEventListener("click", () => {
+    if (activeGroupId !== group.id) setActiveGroup(group.id);
+  });
   groupsContainer.appendChild(row);
   group.rowEl = row;
 

@@ -26,16 +26,89 @@ function setStatus(message) {
   }
 }
 let queryBusy = false;
+const QUERY_LOCK_SELECTOR = "#query-form, #exploreIntro, #tissueEdit, #tissueUndo, #fromGenesDialog, #bulkLookupDialog";
+function queryLockTarget(evt) {
+  if (!queryBusy) return null;
+  const node = evt.target;
+  const start = node && node.nodeType === 1 ? node : node && node.parentElement;
+  return start ? start.closest(QUERY_LOCK_SELECTOR) : null;
+}
+function suppressLockedQueryEvent(evt) {
+  if (!queryLockTarget(evt)) return;
+  evt.preventDefault();
+  evt.stopPropagation();
+  if (typeof evt.stopImmediatePropagation === "function") evt.stopImmediatePropagation();
+}
+function blurLockedQueryFocus(evt) {
+  const locked = queryLockTarget(evt);
+  if (!locked) return;
+  const node = evt.target;
+  if (node && typeof node.blur === "function") node.blur();
+}
+["pointerdown", "mousedown", "mouseup", "click", "dblclick", "keydown", "keyup", "keypress", "input", "change", "submit"].forEach((type) => {
+  document.addEventListener(type, suppressLockedQueryEvent, true);
+});
+document.addEventListener("focusin", blurLockedQueryFocus, true);
+function setQueryControlsLocked(locked) {
+  const nodes = [
+    queryForm,
+    exploreIntro,
+    el("tissueEdit"),
+    el("tissueUndo"),
+    el("fromGenesDialog"),
+    el("bulkLookupDialog"),
+  ];
+  for (const node of nodes) {
+    if (node) node.toggleAttribute("inert", locked);
+  }
+  if (queryForm) queryForm.setAttribute("aria-busy", locked ? "true" : "false");
+  if (!locked) return;
+  const genesDialog = el("fromGenesDialog");
+  const bulkDialog = el("bulkLookupDialog");
+  if (genesDialog && genesDialog.open) genesDialog.close();
+  if (bulkDialog && bulkDialog.open) bulkDialog.close();
+  if (typeof closeAllGroupMenus === "function") closeAllGroupMenus();
+  if (typeof closeTissueMenu === "function") closeTissueMenu();
+  if (typeof closeLandingPathwayMenu === "function") closeLandingPathwayMenu();
+  const active = document.activeElement;
+  if (active && typeof active.blur === "function" && active.closest(QUERY_LOCK_SELECTOR)) active.blur();
+}
 function setBusy(isBusy) {
   queryBusy = isBusy;
   document.body.classList.toggle("is-query-busy", isBusy);
   goButton.disabled = isBusy || fetchWouldExceedCap();
-  goButton.textContent = isBusy ? "Building…" : "Build network";
+  const buildLabel = goButton.querySelector(".np-build-label");
+  const buildText = isBusy ? "Building…" : "Build network";
+  if (buildLabel) buildLabel.textContent = buildText;
+  else goButton.textContent = buildText;
   goButton.setAttribute("aria-busy", isBusy ? "true" : "false");
+  setQueryControlsLocked(isBusy);
+}
+let networkParamsCollapsed = false;
+function syncNetworkParamsCollapse() {
+  const onResults = results && !results.hidden;
+  if (!onResults) networkParamsCollapsed = false;
+  const collapsed = onResults && networkParamsCollapsed;
+  if (queryForm) queryForm.classList.toggle("is-collapsed", collapsed);
+  if (npCollapseToggle) {
+    npCollapseToggle.hidden = !onResults;
+    npCollapseToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    npCollapseToggle.textContent = collapsed ? "Expand to view parameters and modify" : "Collapse";
+  }
+}
+function setNetworkParamsCollapsed(collapsed) {
+  networkParamsCollapsed = Boolean(collapsed);
+  syncNetworkParamsCollapse();
+}
+function toggleNetworkParams() {
+  setNetworkParamsCollapsed(!networkParamsCollapsed);
 }
 function showResults(visible) {
   results.hidden = !visible;
+  networkParamsCollapsed = Boolean(visible);
   updateLandingState();
+  syncNetworkParamsCollapse();
+  if (typeof updateStaleResultsCue === "function") updateStaleResultsCue();
 }
 
 function primaryGroup() {
@@ -43,19 +116,23 @@ function primaryGroup() {
   return groups[0];
 }
 
+function landingTargetGroup() {
+  const group = groups.find((g) => g.id === activeGroupId);
+  return group || primaryGroup();
+}
+
+function updateLandingTargetHint() {
+  if (!landingTargetHint) return;
+  const group = landingTargetGroup();
+  landingTargetHint.textContent = `Adding pathways to ${group.name}. Check matches to add them to that group.`;
+}
+
 function setStartMode(mode, writeUrl) {
-  const next = mode === "genes" || mode === "scores" ? mode : "pathways";
+  const next = mode === "genes" ? "genes" : "pathways";
   startMode = next;
-  document.querySelectorAll(".landing-tab").forEach((btn) => {
-    const on = btn.dataset.start === next;
-    btn.setAttribute("aria-selected", on ? "true" : "false");
-  });
-  if (landingPanelPathways) landingPanelPathways.hidden = next !== "pathways";
-  if (landingPanelKeywords) landingPanelKeywords.hidden = true;
-  if (landingPanelGenes) landingPanelGenes.hidden = next !== "genes";
-  if (landingPanelScores) landingPanelScores.hidden = next !== "scores";
-  if (next === "pathways") openLandingPathwayMenu();
+  if (landingPanelScores) landingPanelScores.hidden = true;
   updateLandingCollectionHint();
+  updateLandingTargetHint();
   if (writeUrl) writeUrlState();
 }
 
@@ -64,8 +141,8 @@ function updateLandingCollectionHint() {
   const label = collectionSelect.value ? sourceDbLabel(collectionSelect.value) : "All";
   landingCollectionHint.textContent =
     collectionSelect.value
-      ? `Searching ${label} only. Switch Database/Collection to All to search every source.`
-      : "Matches pathway names in the current database/collection (All by default).";
+      ? `Focus the box to browse ${label} pathways, or type a name to filter.`
+      : "Focus the box to browse pathways, or type a name to filter. Matches use the current database/collection (All by default).";
 }
 
 function updateLandingState() {
@@ -79,42 +156,8 @@ function updateLandingState() {
   mainEl.classList.toggle("landing-only", !showing);
   mainEl.classList.toggle("has-results", showing);
   mainEl.classList.remove("query-dock-bottom");
-  renderLandingSeedChips();
-  if (!showing && startMode === "pathways") openLandingPathwayMenu();
-  if (!showing && startMode === "genes") syncLandingGeneCheckboxes();
-  if (!showing && startMode === "scores") syncLandingScoreCheckboxes();
-}
-
-function renderLandingSeedChips() {
-  if (!landingSeedBar || !landingSeedChips) return;
-  landingSeedChips.innerHTML = "";
-  const seeds = [];
-  for (const g of groups) {
-    for (const p of g.pathways) seeds.push({ group: g, pathway: p });
-  }
-  landingSeedBar.hidden = seeds.length === 0 || (results && !results.hidden);
-  for (const { group, pathway } of seeds) {
-    const chip = document.createElement("span");
-    chip.className = "chip";
-    const label = document.createElement("span");
-    label.className = "chip-label";
-    label.textContent = pathwayLabel(pathway);
-    label.title = pathway.pathway_name;
-    chip.appendChild(label);
-    const removeBtn = document.createElement("button");
-    removeBtn.type = "button";
-    removeBtn.className = "chip-remove";
-    removeBtn.setAttribute("aria-label", `Remove ${pathwayLabel(pathway)}`);
-    removeBtn.textContent = "×";
-    removeBtn.addEventListener("click", () => {
-      group.pathways = group.pathways.filter((x) => x.pathway_name !== pathway.pathway_name);
-      renderChips(group);
-      syncMenuCheckbox(group, pathway.pathway_name, false);
-      syncBulkCheckbox(pathway.pathway_name, false);
-      syncFromGenesCheckbox(pathway.pathway_name, false);
-      syncLandingPathwayCheckbox(pathway.pathway_name, false);
-    });
-    chip.appendChild(removeBtn);
-    landingSeedChips.appendChild(chip);
-  }
+  if (!showing) openSeedsPanel();
+  updateLandingTargetHint();
+  if (showing && landingPathwayCb) closeLandingPathwayMenu();
+  if (typeof syncNetworkParamsCollapse === "function") syncNetworkParamsCollapse();
 }

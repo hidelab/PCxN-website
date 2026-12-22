@@ -98,7 +98,8 @@ function networkLayoutOptions() {
 
 function nodeBodySize(node) {
   if (isClusterLabelNode(node)) return 1;
-  return 6 + Math.min(8, node.data("degree") || 1);
+  const size = 6 + Math.min(8, node.data("degree") || 1);
+  return node.data("groupLetter") ? size + 14 : size;
 }
 
 function networkEdgeWidth(edge) {
@@ -188,6 +189,8 @@ function networkStyles() {
           width: nodeBodySize,
           height: nodeBodySize,
           "background-color": nodeColor,
+          "background-image": nodeLetterImage,
+          "background-fit": "contain",
           "text-wrap": labelWrap.wrap,
           "text-max-width": labelWrap.maxWidth,
           "text-valign": "bottom",
@@ -418,36 +421,22 @@ function clearNetworkNodeSelection() {
   releaseNetworkGrab();
   cy.elements().unselect();
   cy.elements().removeClass("faded");
-  nodeInfo.textContent = "";
+  selectedGraphPathway = null;
   hideNodeTooltip();
   markGraphTableSelection(null);
   clearModulePanelSelection();
+  renderNodeInfo();
 }
 
 function selectNetworkNode(node) {
   if (!isCyLive() || !node || node.empty() || isClusterLabelNode(node)) return;
   releaseNetworkGrab();
-  const neighborhood = node.closedNeighborhood();
-  cy.elements().addClass("faded");
-  neighborhood.removeClass("faded");
-  const name = node.data("fullName") || node.id();
-  const deg = node.data("degree");
-  const entry = pathwayByName.get(name);
-  const collectionInfo = entry && entry.source_db ? ` · ${sourceDbLabel(entry.source_db)}` : "";
-  const interestLine = interestOverlayLine(name);
-  const scoreRec = pathwayScoreRecord(name);
-  const scoreLine = scoreRec
-    ? ` · AUC ${formatAuc(scoreRec.auc)} · z ${formatZ(scoreRec.z)} · q ${formatQValue(scoreRec.q)}`
-    : "";
-  nodeInfo.innerHTML = `${escapeHtml(pathwayLabel(name))} — ${deg} connection(s) in this view${escapeHtml(
-    collectionInfo
-  )}${escapeHtml(scoreLine)}${interestLine ? ` · ${escapeHtml(interestLine)}` : ""} <button type="button" class="text-btn" data-action="genes">View genes</button>
-    <button type="button" class="text-btn" data-action="links">View connections</button>`;
-  const genesBtn = nodeInfo.querySelector('[data-action="genes"]');
-  const linksBtn = nodeInfo.querySelector('[data-action="links"]');
-  if (genesBtn) genesBtn.addEventListener("click", () => openPathwayGenes(name));
-  if (linksBtn) linksBtn.addEventListener("click", () => openPathwayLinks(name));
-  markGraphTableSelection(name);
+  clearModulePanelSelection();
+  selectedGraphPathway = node.id();
+  cy.elements().removeClass("faded");
+  restoreGraphSelection();
+  markGraphTableSelection(selectedGraphPathway);
+  renderNodeInfo();
   showNodeTooltip(node);
 }
 
@@ -464,6 +453,8 @@ function selectNetworkNodeByName(name) {
 function applyLayout() {
   if (!isCyLive()) return;
   removeHubMapClusterLabels(cy);
+  savedPositions = new Map();
+  savedPositionsKey = positionsKey();
   cy.layout(networkLayoutOptions()).run();
 }
 
@@ -510,7 +501,8 @@ function buildNetworkNodeElement(name, degreeMap) {
     data: {
       id: name,
       fullName: name,
-      label: nodeLabelText(name),
+      label: nodeGraphLabel(name),
+      groupLetter: groupInfo ? groupInfo.letter : null,
       degree: degreeMap.get(name) || 1,
       role: groupInfo ? groupInfo.id : added ? "added" : "neighbor",
       groupName: groupInfo ? groupInfo.name : added ? "Added" : "Neighbor",
@@ -607,9 +599,7 @@ function bindNetworkCyHandlers() {
       ? `${a} — ${b}: ${bits.join(" · ")} · ${summary}`
       : `${a} — ${b}: ${bits.join(" · ")}`;
   });
-  cy.on("mouseout", "edge", () => {
-    nodeInfo.textContent = "";
-  });
+  cy.on("mouseout", "edge", renderNodeInfo);
   cy.on("pan zoom", hideNodeTooltip);
 }
 
@@ -628,8 +618,6 @@ function syncNetworkElements(edges) {
     edgeById.set(networkEdgeElementId(e.pathway_a, e.pathway_b), e);
   }
 
-  const selectedName =
-    cy.nodes(":selected").filter((n) => !isClusterLabelNode(n)).map((n) => n.id())[0] || null;
 
   cy.batch(() => {
     cy.edges().forEach((edge) => {
@@ -670,9 +658,7 @@ function syncNetworkElements(edges) {
     }
   });
 
-  if (selectedName && (!nodeIds.has(selectedName) || cy.getElementById(selectedName).empty())) {
-    clearNetworkNodeSelection();
-  }
+  restoreGraphSelection();
 
   if (usesMapNodeStyle()) applyEnrichmentMapClusterIds(cy, edges);
   applyPackedEdgeClasses();
@@ -692,6 +678,7 @@ function renderNetwork(edges) {
   const edgeEls = edges.map((e) => buildNetworkEdgeElement(e));
 
   hideNodeTooltip();
+  rememberPositions();
   if (cy) {
     try {
       cy.stop();
@@ -712,7 +699,7 @@ function renderNetwork(edges) {
   });
   if (usesMapNodeStyle()) applyEnrichmentMapClusterIds(cy, edges);
   try {
-    cy.layout(networkLayoutOptions()).run();
+    cy.layout(redrawLayoutOptions()).run();
   } catch (err) {
     console.error("Layout failed, falling back to cose:", err);
     cy.layout({
@@ -728,4 +715,5 @@ function renderNetwork(edges) {
   }
 
   bindNetworkCyHandlers();
+  restoreGraphSelection();
 }

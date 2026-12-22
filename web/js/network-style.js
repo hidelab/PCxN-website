@@ -557,9 +557,18 @@ function clusterWeightLegendText() {
   return "Network and heatmap share hierarchical clusters by absolute correlation (|r|).";
 }
 
+function heatmapClusterHintText() {
+  if (clusterMethod === "leiden") {
+    return "Stable modules colour the network. Row and column order still follow the hierarchical clustering from Cluster by. CanvasXpress auto-clustering is off so both views stay aligned. Turn on Cluster labels on the graph to name the modules.";
+  }
+  return "Row/column order follows the same hierarchical cut as the network. CanvasXpress auto-clustering is off so both views stay aligned. Turn on Cluster labels on the graph to name those clusters.";
+}
+
 function updateNetworkStyleLegend() {
   if (classicLegendNote) classicLegendNote.hidden = true;
   if (hubmapLegendNote) hubmapLegendNote.hidden = true;
+  const heatmapHint = el("heatmapClusterHint");
+  if (heatmapHint) heatmapHint.textContent = heatmapClusterHintText();
   if (emLegendNote) {
     emLegendNote.hidden = false;
     const labelsBit = clusterLabelsEnabled()
@@ -703,7 +712,7 @@ function setFullNodeNames(on) {
     cy.batch(() => {
       cy.nodes().forEach((n) => {
         if (isClusterLabelNode(n)) return;
-        n.data("label", nodeLabelText(n.data("fullName") || n.id()));
+        n.data("label", nodeGraphLabel(n.data("fullName") || n.id()));
       });
     });
     cy.style(networkStyles());

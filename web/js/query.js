@@ -291,26 +291,12 @@ function buildGroupByNameMap() {
   groups.forEach((g, idx) => {
     const name = g.name && g.name.trim() ? g.name.trim() : `Group ${idx + 1}`;
     for (const p of g.pathways) {
-      map.set(p.pathway_name, { id: g.id, name, color: g.color });
+      map.set(p.pathway_name, { id: g.id, name, color: g.color, letter: g.letter });
     }
   });
   return map;
 }
 
-function formatQueryTimingSummary(timing) {
-  if (!timing) return "";
-  const backend = timing.backend || ACTIVE_DATA_BACKEND;
-  const ms = timing.totalMs != null ? `${timing.totalMs} ms` : "";
-  const req = timing.requests != null ? `${timing.requests} request(s)` : "";
-  const parts = [backend, ms, req].filter(Boolean);
-  return parts.length ? ` · ${parts.join(", ")}` : "";
-}
-
-function renderResultMeta(selectedCount, groupCount, neighborCount, edgeCount) {
-  resultMeta.hidden = false;
-  copyLinkButton.hidden = false;
-  resultMeta.textContent = `${selectedCount} pathway(s) across ${groupCount} group(s) + ${neighborCount} neighbor(s), ${edgeCount} edges${formatQueryTimingSummary(lastQueryTiming)}`;
-}
 
 function networkLegendItems() {
   const items = [];
@@ -341,12 +327,14 @@ function networkLegendItems() {
       if (!g.pathways.length) continue;
       const name = g.name && String(g.name).trim() ? String(g.name).trim() : "Group";
       items.push({
+        letter: g.letter,
         color: cssColor(g.color, NEIGHBOR_COLOR),
         label: outline ? `${name} (outline)` : name,
       });
     }
   }
-  if (!outline) items.push({ color: NEIGHBOR_COLOR, label: "Neighbor" });
+  const hasNeighbors = graphRosterEntries().some((row) => row.roleKind === "neighbor" && !row.hidden);
+  if (!outline && hasNeighbors) items.push({ color: NEIGHBOR_COLOR, label: "Neighbor" });
   const extras = activeTissueCache() && activeTissueCache().extraNames ? activeTissueCache().extraNames : [];
   if (extras.length) items.push({ color: ADDED_COLOR, label: outline ? "Added (outline)" : "Added" });
   return items;
@@ -371,7 +359,11 @@ function renderLegend() {
   }
   const items = networkLegendItems().map(
     (item) =>
-      `<li><span class="legend-swatch" style="background:${cssColor(item.color)}"></span>${escapeHtml(item.label)}</li>`
+      `<li>${
+        item.letter
+          ? groupBadgeHtml(item.letter, item.color)
+          : `<span class="legend-swatch" style="background:${cssColor(item.color)}"></span>`
+      }${escapeHtml(item.label)}</li>`
   );
   let extra = "";
   if (scoreOverlayActive) {
@@ -384,22 +376,10 @@ function renderLegend() {
   legendEl.innerHTML = `<ul class="legend-list">${items.join("")}</ul>${extra}`;
 }
 
-async function removeTissueFromNetwork(tissueId) {
-  const current = selectedTissueIds();
-  if (!current.includes(tissueId)) return;
-  if (current.length <= 1) {
-    showError("Keep at least one tissue in the network.");
-    return;
-  }
-  setTissueChecks(current.filter((id) => id !== tissueId));
-  await onTissueChange();
-  await onGo();
-}
 
 function renderTissueTabs(tissueIds) {
   tissueTabList.innerHTML = "";
   tissueTabList.hidden = tissueIds.length === 0;
-  const canRemove = tissueIds.length > 1;
   for (const id of tissueIds) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -422,30 +402,8 @@ function renderTissueTabs(tissueIds) {
       btn.title = "Some files failed to load for this tissue";
     }
 
-    if (canRemove) {
-      const remove = document.createElement("span");
-      remove.className = "tissue-tab-remove";
-      remove.setAttribute("role", "button");
-      remove.setAttribute("aria-label", `Remove ${tissueLabel(id)}`);
-      remove.tabIndex = 0;
-      remove.title = `Remove ${tissueLabel(id)} and rebuild the network`;
-      remove.textContent = "×";
-      const onRemove = (evt) => {
-        evt.preventDefault();
-        evt.stopPropagation();
-        removeTissueFromNetwork(id);
-      };
-      remove.addEventListener("click", onRemove);
-      remove.addEventListener("keydown", (evt) => {
-        if (evt.key === "Enter" || evt.key === " ") onRemove(evt);
-      });
-      btn.appendChild(remove);
-    }
 
-    btn.addEventListener("click", (evt) => {
-      if (evt.target.closest(".tissue-tab-remove")) return;
-      setActiveTissue(id);
-    });
+    btn.addEventListener("click", () => setActiveTissue(id));
     tissueTabList.appendChild(btn);
   }
   if (tissueIds.length >= 2) {
@@ -454,14 +412,14 @@ function renderTissueTabs(tissueIds) {
     acrossBtn.className = "tab tissue-tab tissue-tab-across";
     acrossBtn.setAttribute("role", "tab");
     acrossBtn.dataset.tissue = ACROSS_SCOPE_ID;
-    acrossBtn.textContent = "Across tissues";
+    acrossBtn.textContent = "Compare across selected tissues";
     acrossBtn.title = acrossViewAvailable()
       ? "Compare selected tissues on one network and heatmap"
       : "Needs two or more tissues with loaded results";
     acrossBtn.setAttribute("aria-disabled", acrossViewAvailable() ? "false" : "true");
     acrossBtn.addEventListener("click", () => {
       if (!acrossViewAvailable()) {
-        showError("Across tissues needs two or more tissues with loaded results.");
+        showError("Comparing needs two or more tissues with loaded results.");
         return;
       }
       setActiveTissue(ACROSS_SCOPE_ID);
@@ -499,7 +457,7 @@ function updateViewTabsForScope() {
   if (heatmapTab) {
     heatmapTab.textContent = across ? "Heatmap" : "Network Heatmap";
     heatmapTab.title = across
-      ? "Neighbour × tissue correlation heatmap"
+      ? "Connected pathway pairs across tissues"
       : "Pathway × pathway heatmap for this tissue";
   }
   const edgeFilter = el("acrossEdgeFilter");
@@ -688,18 +646,6 @@ function applyAcrossScope() {
   }
   hideThresholdBanner();
   const flipN = edges.filter((e) => e.signFlip).length;
-  const neighborSet = new Set();
-  const queryNames = queryMemberNames();
-  for (const e of edges) {
-    if (!queryNames.has(e.pathway_a)) neighborSet.add(e.pathway_a);
-    if (!queryNames.has(e.pathway_b)) neighborSet.add(e.pathway_b);
-  }
-  renderResultMeta(
-    lastQuery ? lastQuery.selectedCount : flattenQuerySet().length,
-    lastQuery ? lastQuery.groupCount : groups.length,
-    neighborSet.size,
-    edges.length
-  );
   setStatus(acrossNetworkStatusText(edges.length, flipN, currentlyVisibleEdges().length));
   if (resultMeta) {
     resultMeta.hidden = false;
@@ -742,12 +688,6 @@ function applyTissueCache(tissueId) {
     corrSlider.max = Math.max(1, cachedMaxAbsCorr, lastQuery.corrCutOff, cache.effectiveCorr || 0);
   }
   applyThresholdUi(cache);
-  renderResultMeta(
-    lastQuery ? lastQuery.selectedCount : flattenQuerySet().length,
-    lastQuery ? lastQuery.groupCount : groups.length,
-    cache.neighborNames.length,
-    cache.edges.length
-  );
   const nSelected = lastQuery ? lastQuery.selectedCount : flattenQuerySet().length;
   const nGroups = lastQuery ? lastQuery.groupCount : groups.length;
   setStatus(
@@ -759,7 +699,7 @@ function applyTissueCache(tissueId) {
 
 function setActiveTissue(tissueId, rerender = true) {
   if (tissueId === ACROSS_SCOPE_ID && !acrossViewAvailable()) {
-    showError("Across tissues needs two or more tissues with loaded results.");
+    showError("Comparing needs two or more tissues with loaded results.");
     return;
   }
   if (tissueId !== activeTissueId) corrManuallyAdjusted = false;

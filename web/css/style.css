@@ -702,6 +702,13 @@ body.is-query-busy #query-status {
 body.is-query-busy #goButton {
   cursor: wait;
 }
+body.is-query-busy #exploreIntro .example-chip,
+body.is-query-busy #tissueEditButton,
+body.is-query-busy #tissueUndoButton {
+  opacity: 0.55;
+  cursor: wait;
+  pointer-events: none;
+}
 
 #workspace {
   min-width: 0;
@@ -812,9 +819,10 @@ body.is-query-busy #goButton {
 }
 .landing-combobox { width: 100%; }
 #landingPathwayInput {
-  padding: 6px 8px;
-  font-size: 0.95rem;
-  border-radius: 0;
+  padding: 0 12px;
+  font-size: 16px;
+  height: 44px;
+  border-radius: 6px;
   border: 1px solid #777;
   background: #fff;
 }
@@ -1037,37 +1045,11 @@ button.example-chip:hover {
   max-width: 200px;
   padding-right: 6px;
 }
+.tissue-tab-list .tissue-tab-across { max-width: none; }
 .tissue-tab-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.tissue-tab-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.08);
-  color: #444;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  flex: none;
-}
-.tissue-tab-remove:hover,
-.tissue-tab-remove:focus-visible {
-  background: rgba(0, 0, 0, 0.16);
-  color: #111;
-  outline: none;
-}
-.tissue-tab[aria-selected="true"] .tissue-tab-remove {
-  background: rgba(0, 0, 0, 0.1);
 }
 .tissue-tab.is-error { color: #b42318; }
 .tab {
@@ -1403,15 +1385,6 @@ section h2 { font-size: 14px; margin: 0 0 6px; }
 #pathwayInfoTable .pathway-info-list.has-hits {
   color: #b45309;
   font-weight: 600;
-}
-.across-k-field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-}
-.across-k-field input {
-  width: 4.2em;
 }
 .across-heatmap-wrap {
   overflow: auto;

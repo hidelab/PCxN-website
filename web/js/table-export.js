@@ -86,7 +86,7 @@ function composeNetworkPngWithLegend(graphSource) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       const scale = 2;
       const pad = 24 * scale;
-      const swatch = 11 * scale;
+      const swatch = 14 * scale;
       const rowH = 22 * scale;
       const gap = 18 * scale;
       const noteLineH = 18 * scale;
@@ -132,6 +132,14 @@ function composeNetworkPngWithLegend(graphSource) {
         ctx.fillStyle = item.color;
         ctx.arc(item.x + swatch / 2, midY, swatch / 2, 0, Math.PI * 2);
         ctx.fill();
+        if (item.letter) {
+          ctx.font = `700 ${9 * scale}px ${font}`;
+          ctx.textAlign = "center";
+          ctx.fillStyle = groupInkColor(item.color);
+          ctx.fillText(item.letter, item.x + swatch / 2, midY);
+          ctx.textAlign = "left";
+          ctx.font = `600 ${13 * scale}px ${font}`;
+        }
         ctx.fillStyle = muted;
         ctx.fillText(item.label, item.x + swatch + 8 * scale, midY);
       }

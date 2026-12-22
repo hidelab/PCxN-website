@@ -3,22 +3,30 @@
 
 // ---------- GO / Reset handlers ----------
 async function onGo() {
+  if (queryBusy) return;
+  queryBusy = true;
   clearError();
   closeAllGroupMenus();
   closeTissueMenu();
   closeSeedsPanel();
   if (!pathwayIndexData) {
+    queryBusy = false;
     showError("Pathway index is still loading.");
+    updateLandingState();
     return;
   }
   const querySet = flattenQuerySet();
   if (querySet.length === 0) {
+    queryBusy = false;
     showError("Add at least one pathway to a group before running Explore.");
+    updateLandingState();
     return;
   }
   const tissueIds = selectedTissueIds();
   if (tissueIds.length === 0) {
+    queryBusy = false;
     showError("Select at least one tissue before running Explore.");
+    updateLandingState();
     return;
   }
   const topN = Math.max(0, parseInt(topNInput.value, 10) || 0);
@@ -30,9 +38,11 @@ async function onGo() {
   const perTissue = querySet.length + topN;
   const totalFetches = perTissue * tissueIds.length;
   if (!usesParquetApi() && totalFetches > MAX_TOTAL_FETCHES) {
+    queryBusy = false;
     showError(
       `This query would fetch ${totalFetches} files (${tissueIds.length} tissue(s) × (${querySet.length} selected pathway(s) + topN ${topN})), above the ${MAX_TOTAL_FETCHES}-file limit. Reduce the number of tissues, selected pathways, or topN.`
     );
+    updateLandingState();
     return;
   }
 
@@ -146,6 +156,7 @@ async function onGo() {
         id: g.id,
         name: g.name && g.name.trim() ? g.name.trim() : g.name,
         color: g.color,
+        letter: g.letter,
         pathways: g.pathways.map((p) => p.pathway_name),
       })),
       corrCutOff,
@@ -155,6 +166,9 @@ async function onGo() {
       selectedCount: querySet.length,
       groupCount: groups.length,
       tissueIds,
+      topN,
+      collection: collectionSelect.value || "",
+      backgroundId: activeBackgroundId || "",
     };
 
     // Sliders default to 0–1; widen |r| if this query's cutoffs fall outside that.
@@ -197,10 +211,13 @@ async function onGo() {
     setStatus("");
   } finally {
     setBusy(false);
+    if (!results || results.hidden) updateLandingState();
+    if (typeof updateStaleResultsCue === "function") updateStaleResultsCue();
   }
 }
 
 async function onReset() {
+  if (queryBusy) return;
   clearError();
   closeAllGroupMenus();
   closeTissueMenu();
@@ -208,7 +225,7 @@ async function onReset() {
   clearInterestState();
   setInterestPanelOpen(false);
   setClusterLabelsVisible(false, false);
-  setFullNodeNames(false);
+  setFullNodeNames(true);
   colorBy = "group";
   syncColorToggleButtons();
   setNodeLabelSize("medium");
@@ -229,6 +246,10 @@ async function onReset() {
   hiddenGraphNames = new Set();
   closeGraphAddMenu();
   selectedModuleId = null;
+  selectedGraphPathway = null;
+  setGraphicOptionsOpen(false);
+  setTissueEditOpen(false);
+  hideTissueUndo();
   selectedPanelGene = null;
   modulesPanelData = null;
   cachedEdges = null;
@@ -253,8 +274,6 @@ async function onReset() {
   nodeInfo.textContent = "";
   if (landingPathwayInput) landingPathwayInput.value = "";
   if (landingKeywordTerms) landingKeywordTerms.value = "";
-  const landingOrRadio = document.querySelector('input[name="landingKeywordMode"][value="or"]');
-  if (landingOrRadio) landingOrRadio.checked = true;
   if (landingGenesList) landingGenesList.value = "";
   if (landingGenesQCutoff) landingGenesQCutoff.value = "0.05";
   if (landingGenesStatus) landingGenesStatus.textContent = "";
@@ -319,6 +338,7 @@ function fillExampleGroup(group, pathwayNames, groupName) {
 }
 
 function loadExample(spec, collection, groupName) {
+  if (queryBusy) return;
   if (!pathwayIndexData) {
     showError("Pathway catalog is still loading. Wait a moment, then click the example again.");
     return;

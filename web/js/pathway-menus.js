@@ -4,33 +4,18 @@
 // ---------- Per-group combobox (generalizes what used to be one global combobox) ----------
 function openPathwayMenu(cb, group, options = {}) {
   if (!pathwayIndexData || !cb) return;
-  const persist = Boolean(options.persist);
-  const limit = persist ? 400 : 80;
+  const limit = Number(options.limit) > 0 ? Number(options.limit) : 80;
   const excluded = namesInOtherGroups(group);
   const selected = new Set(group.pathways.map((p) => p.pathway_name));
-  // The landing box takes several keywords / pathway names (OR / AND), like the
-  // "By Pathway Keywords" dialog; group comboboxes keep the single-substring filter.
-  const terms = persist ? parseBulkTerms(cb.inputEl.value) : null;
-  const matches =
-    persist && terms.length > 0
-      ? bulkFilteredPathways(terms, landingKeywordMode(), excluded)
-      : filteredPathways(persist ? "" : cb.inputEl.value, excluded);
+  const matches = filteredPathways(cb.inputEl.value, excluded);
   const shown = matches.slice(0, limit);
   cb.menuEl.innerHTML = "";
   cb.items = [];
   cb.index = -1;
-  if (landingKeywordCount && persist) {
-    landingKeywordCount.textContent =
-      matches.length === 0
-        ? "No matching pathways"
-        : matches.length === 1
-          ? "1 matching pathway"
-          : `${matches.length} matching pathways${matches.length > limit ? ` (showing ${limit})` : ""}`;
-  }
   if (matches.length === 0) {
     const empty = document.createElement("li");
     empty.className = "combo-empty";
-    empty.textContent = persist ? "No matching pathways. Try a different keyword." : "No matching pathways";
+    empty.textContent = "No matching pathways";
     cb.menuEl.appendChild(empty);
   } else {
     const frag = document.createDocumentFragment();
@@ -75,7 +60,7 @@ function closeGroupMenu(group) {
 }
 
 function closeLandingPathwayMenu() {
-  // Landing picker stays open for multi-select; group comboboxes still close.
+  if (landingPathwayCb) closePathwayMenu(landingPathwayCb);
 }
 
 function closeAllGroupMenus() {
@@ -84,7 +69,9 @@ function closeAllGroupMenus() {
 }
 
 function openLandingPathwayMenu() {
-  openPathwayMenu(landingPathwayCb, primaryGroup(), { persist: true });
+  if (!landing || landing.hidden) return;
+  openPathwayMenu(landingPathwayCb, landingTargetGroup());
+  updateLandingTargetHint();
 }
 
 function highlightGroupItem(group) {
@@ -122,7 +109,8 @@ function attachLandingPathwayEvents() {
   inputEl.addEventListener("click", openLandingPathwayMenu);
   inputEl.addEventListener("input", openLandingPathwayMenu);
   inputEl.addEventListener("keydown", (evt) => {
-    const group = primaryGroup();
+    const group = landingTargetGroup();
+    const cb = landingPathwayCb;
     if (evt.key === "Backspace" && inputEl.value === "" && group.pathways.length > 0) {
       evt.preventDefault();
       const removed = group.pathways[group.pathways.length - 1];
@@ -134,10 +122,25 @@ function attachLandingPathwayEvents() {
       }
       return;
     }
-    // Multi-line box: arrows and Enter edit the text, so no list keyboard navigation here.
-  });
-  document.querySelectorAll('input[name="landingKeywordMode"]').forEach((radio) => {
-    radio.addEventListener("change", openLandingPathwayMenu);
+    if (cb.menuEl.hidden && (evt.key === "ArrowDown" || evt.key === "ArrowUp")) {
+      openLandingPathwayMenu();
+    }
+    if (cb.menuEl.hidden) return;
+    if (evt.key === "ArrowDown") {
+      evt.preventDefault();
+      cb.index = Math.min(cb.items.length - 1, cb.index + 1);
+      highlightComboboxItem(cb);
+    } else if (evt.key === "ArrowUp") {
+      evt.preventDefault();
+      cb.index = Math.max(0, cb.index - 1);
+      highlightComboboxItem(cb);
+    } else if (evt.key === "Enter" && cb.index >= 0) {
+      evt.preventDefault();
+      togglePathwayInGroup(group, cb.items[cb.index].dataset.name);
+    } else if (evt.key === "Escape") {
+      evt.preventDefault();
+      closeLandingPathwayMenu();
+    }
   });
 }
 
@@ -239,7 +242,7 @@ function renderLandingKeywords() {
 }
 
 function setVisibleLandingKeywordSelection(checked) {
-  const group = primaryGroup();
+  const group = landingTargetGroup();
   const other = namesInOtherGroups(group);
   const items = landingPathwayCb && landingPathwayCb.items ? landingPathwayCb.items : [];
   for (const li of items) {
